@@ -1,0 +1,65 @@
+{
+  "name": "freebox-js",
+  "version": "0.1.0",
+  "description": "Run modern TypeScript in the JavaScript engine of a FreeboxOS app (Qt 5.15)",
+  "license": "UNLICENSED",
+  "private": true,
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+ssh://git@github.com/mateo-m/freebox-js.git"
+  },
+  "files": [
+    "dist",
+    "docs"
+  ],
+  "bin": {
+    "freebox-js": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./runtime": {
+      "types": "./dist/runtime/index.d.ts",
+      "default": "./dist/runtime/index.js"
+    }
+  },
+  "scripts": {
+    "build": "bun tools/build.ts",
+    "typecheck": "tsc",
+    "test": "bun test",
+    "test:engine": "bun tools/build.ts && bun tools/check-engine.ts"
+  },
+  "dependencies": {
+    "@babel/core": "7.29.7",
+    "@babel/plugin-transform-arrow-functions": "7.29.7",
+    "@babel/plugin-transform-class-properties": "7.29.7",
+    "@babel/plugin-transform-destructuring": "7.29.7",
+    "@babel/plugin-transform-dotall-regex": "7.29.7",
+    "@babel/plugin-transform-named-capturing-groups-regex": "7.29.7",
+    "@babel/plugin-transform-spread": "7.29.8",
+    "@babel/plugin-transform-unicode-property-regex": "7.29.7",
+    "@babel/plugin-transform-unicode-sets-regex": "7.29.7",
+    "core-js-pure": "3.52.0",
+    "esbuild": "0.28.2"
+  },
+  "peerDependencies": {
+    "zod": "~4.4.0"
+  },
+  "peerDependenciesMeta": {
+    "zod": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/babel__core": "7.20.5",
+    "@types/bun": "1.4.4",
+    "typescript": "7.0.2",
+    "zod": "4.4.3"
+  },
+  "engines": {
+    "bun": ">=1.4.0"
+  }
+}

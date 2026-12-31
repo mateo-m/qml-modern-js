@@ -1,0 +1,157 @@
+import { HostIntl } from "./intl.ts";
+import { HostTextDecoder, HostTextEncoder, decodeBase64, encodeBase64 } from "./text.ts";
+import { HostUrl, HostUrlSearchParams } from "./url.ts";
+import {
+  HostBlob,
+  HostHeaders,
+  HostRequest,
+  HostResponse,
+  hostCrypto,
+  hostNavigator,
+  hostPerformance,
+} from "./web.ts";
+import { startTimeout, stopTimeout } from "./setup.ts";
+
+type AbortListener = (event: { readonly type: "abort" }) => void;
+
+type AbortReason = Error;
+
+class HostAbortSignal {
+  aborted = false;
+  reason: AbortReason | undefined = undefined;
+  onabort: AbortListener | null = null;
+  readonly #listeners = new Set<AbortListener>();
+
+  static abort(reason?: AbortReason) {
+    const signal = new HostAbortSignal();
+    signal.markAborted(reason);
+
+    return signal;
+  }
+
+  static timeout(delayMs: number) {
+    const signal = new HostAbortSignal();
+    startTimeout(() => signal.markAborted(createAbortError("TimeoutError")), delayMs);
+
+    return signal;
+  }
+
+  static any(signals: Iterable<HostAbortSignal>) {
+    const signal = new HostAbortSignal();
+
+    for (const source of signals) {
+      if (source.aborted) {
+        signal.markAborted(source.reason);
+
+        return signal;
+      }
+
+      source.addEventListener("abort", () => signal.markAborted(source.reason));
+    }
+
+    return signal;
+  }
+
+  addEventListener(type: string, listener: AbortListener) {
+    if (type === "abort") this.#listeners.add(listener);
+  }
+
+  removeEventListener(type: string, listener: AbortListener) {
+    if (type === "abort") this.#listeners.delete(listener);
+  }
+
+  throwIfAborted() {
+    if (this.aborted) throw this.reason;
+  }
+
+  markAborted(reason: AbortReason | undefined) {
+    if (this.aborted) return;
+
+    this.aborted = true;
+    this.reason = reason === undefined ? createAbortError("AbortError") : reason;
+    const event = { type: "abort" } as const;
+    this.onabort?.(event);
+
+    for (const listener of [...this.#listeners]) listener(event);
+    this.#listeners.clear();
+  }
+}
+
+class HostAbortController {
+  readonly signal = new HostAbortSignal();
+
+  abort(reason?: AbortReason) {
+    this.signal.markAborted(reason);
+  }
+}
+
+function createAbortError(name: "AbortError" | "TimeoutError") {
+  const error = new HostError(
+    name === "TimeoutError" ? "The operation timed out." : "The operation was aborted.",
+  );
+
+  error.name = name;
+
+  return error;
+}
+
+// Qt 5.15 has no globalThis. In a module, a function made from text is the only path to the global object.
+const nativeGlobal: typeof globalThis = new Function("return this")();
+
+// The global object of QML is read-only. This object holds the added names, and it reads every other name from the global object.
+const hostGlobal = Object.assign(Object.create(nativeGlobal), {
+  crypto: hostCrypto,
+  navigator: hostNavigator,
+});
+
+// Qt 5.15 has no BigInt, and some packages call `BigInt()` when they load. This function gives a plain number, so a value above 2^53 is wrong. Code that needs real BigInt arithmetic, such as Ed25519, gives wrong results here.
+const HostBigInt = (value: string | number | boolean) => Number(value);
+
+// This clones JSON data only. A Date or a Map does not keep its type.
+const hostStructuredClone = <Value>(value: Value): Value => JSON.parse(JSON.stringify(value));
+
+const NativeError = Error;
+
+// In Qt 5.15 the name and the message of Error.prototype are read-only, so `error.name = "X"` throws in a module. This class lets each error change them. Zod, for example, changes the message of each error that it makes.
+class HostError extends NativeError {
+  static override [Symbol.hasInstance](value: Error) {
+    return this === HostError
+      ? value instanceof NativeError
+      : Function.prototype[Symbol.hasInstance].call(this, value);
+  }
+}
+
+for (const key of ["name", "message"] as const) {
+  Object.defineProperty(HostError.prototype, key, {
+    configurable: true,
+    get: () => NativeError.prototype[key],
+    set(this: HostError, value: string) {
+      Object.defineProperty(this, key, { value, writable: true, configurable: true });
+    },
+  });
+}
+
+// Qt 5.15 does not have these names, and a QML module cannot add a global. So esbuild replaces each use of a name with the export of this file.
+export {
+  HostUrl as URL,
+  HostUrlSearchParams as URLSearchParams,
+  HostAbortController as AbortController,
+  HostAbortSignal as AbortSignal,
+  HostBigInt as BigInt,
+  HostBlob as Blob,
+  decodeBase64 as atob,
+  encodeBase64 as btoa,
+  HostError as Error,
+  HostHeaders as Headers,
+  HostIntl as Intl,
+  HostRequest as Request,
+  HostResponse as Response,
+  HostTextDecoder as TextDecoder,
+  HostTextEncoder as TextEncoder,
+  hostCrypto as crypto,
+  hostGlobal as globalThis,
+  hostPerformance as performance,
+  hostStructuredClone as structuredClone,
+  startTimeout as setTimeout,
+  stopTimeout as clearTimeout,
+};
