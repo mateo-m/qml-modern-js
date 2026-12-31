@@ -382,6 +382,6 @@ bun run test:engine
 
 A tag `v<version>` makes a release.
 
-## Licence
+## License
 
-All rights reserved.
+[MIT](LICENSE)
