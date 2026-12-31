@@ -1,0 +1,51 @@
+import { expect, test } from "bun:test";
+
+import "./build-values.ts";
+
+const { HostIntl } = await import("../src/runtime/intl.ts");
+
+const LANGUAGES = ["zh", "zh-TW", "zh-HK", "zh-Hant", "zh-Hans-TW", "sr", "sr-Latn", "pt-BR", "fr"];
+
+test("gives the usual script of a language, as Intl.Locale does", () => {
+  const scripts = LANGUAGES.map((language) => new HostIntl.Locale(language).maximize().script);
+
+  expect(scripts).toEqual(LANGUAGES.map((language) => new Intl.Locale(language).maximize().script));
+  expect(scripts.slice(0, 2)).toEqual(["Hans", "Hant"]);
+});
+
+test("names a language with its country, as Intl.DisplayNames does", () => {
+  const codes = ["fr", "fr-FR", "fr-CA", "en-US", "en-GB", "pt-BR", "de-AT", "it-IT"];
+  const native = new Intl.DisplayNames(["en"], { type: "language" });
+  const host = new HostIntl.DisplayNames(["en"], { type: "language" });
+
+  expect(codes.map((code) => host.of(code))).toEqual(codes.map((code) => native.of(code)));
+  expect(host.of("fr-FR")).toBe("French (France)");
+});
+
+test("picks the plural form of a count, as Intl.PluralRules does", () => {
+  const counts = [0, 1, 2, 11];
+  const readForms = (rules: { readonly select: (count: number) => string }) =>
+    counts.map((count) => rules.select(count));
+
+  expect(readForms(new HostIntl.PluralRules())).toEqual(readForms(new Intl.PluralRules("en")));
+});
+
+test("puts the parts of a list in one line, as Intl.ListFormat does", () => {
+  const parts = ["H.264", "1080p", "HDR"];
+
+  expect(new HostIntl.ListFormat().format(parts)).toBe(
+    new Intl.ListFormat("en", { type: "unit" }).format(parts),
+  );
+});
+
+test("gives a number the digits that Intl.NumberFormat gives it", () => {
+  const fields = { minimumFractionDigits: 1, maximumFractionDigits: 1 };
+  const native = new Intl.NumberFormat("en", fields);
+  const host = new HostIntl.NumberFormat("en", fields);
+  const ratings = [8, 8.7, 8.24, 10];
+
+  expect(ratings.map((rating) => host.format(rating))).toEqual(
+    ratings.map((rating) => native.format(rating)),
+  );
+  expect(host.format(8)).toBe("8.0");
+});
