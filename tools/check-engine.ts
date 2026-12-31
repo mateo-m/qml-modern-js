@@ -117,16 +117,20 @@ try {
       .join("")}`,
   );
 
-  // QT5_PYTHON is a Python that has the PyQt5 wheel. QT5_BIN is the folder of the Qt 5.15 tools.
-  const { QT5_PYTHON: python, QT5_BIN: tools = "/usr/lib/qt5/bin" } = process.env;
+  // QT5_PYTHON is a Python that has the PyQt5 wheel, and QT6_PYTHON is one that has PySide6. QT5_BIN is the folder of the Qt 5.15 tools.
+  const { QT5_PYTHON, QT5_BIN = "/usr/lib/qt5/bin", QT6_PYTHON } = process.env;
 
-  const runner =
-    python === undefined
-      ? [join(tools, "qmltestrunner")]
-      : [python, join(packageFolder, "tools", "qmltestrunner.py")];
+  const qt5 =
+    QT5_PYTHON === undefined
+      ? [join(QT5_BIN, "qmltestrunner")]
+      : [QT5_PYTHON, join(packageFolder, "tools", "qmltestrunner.py")];
 
   process.env.QT_QPA_PLATFORM = "offscreen";
-  await run([...runner, "-input", testFolder], testFolder);
+  await run([...qt5, "-input", testFolder], testFolder);
+
+  if (QT6_PYTHON !== undefined) {
+    await run([QT6_PYTHON, join(packageFolder, "tools", "qmltestrunner6.py"), "-input", testFolder], testFolder);
+  }
 } finally {
   await server.stop(true);
   rmSync(folder, { recursive: true, force: true });

@@ -10,7 +10,7 @@ import {
   hostNavigator,
   hostPerformance,
 } from "./web.ts";
-import { startTimeout, stopTimeout } from "./setup.ts";
+import { startInterval, startTimeout, stopTimeout } from "./setup.ts";
 
 type AbortListener = (event: { readonly type: "abort" }) => void;
 
@@ -153,6 +153,8 @@ export {
   hostGlobal as globalThis,
   hostPerformance as performance,
   hostStructuredClone as structuredClone,
+  startInterval as setInterval,
   startTimeout as setTimeout,
+  stopTimeout as clearInterval,
   stopTimeout as clearTimeout,
 };

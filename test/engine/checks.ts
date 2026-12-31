@@ -266,6 +266,39 @@ export const checks: Readonly<Record<string, () => unknown>> = {
 
     return [names, seen];
   },
+  "tagged templates": () => {
+    const seen: TemplateStringsArray[] = [];
+
+    const tag = (texts: TemplateStringsArray, ...values: unknown[]) => {
+      seen.push(texts);
+
+      return [texts.join("|"), texts.raw.join("|"), values];
+    };
+
+    const read = (value: number) => tag`a\n${value}b${value * 2}`;
+
+    return [read(1), read(2), seen[0] === seen[1], String.raw`\d${1}\w`];
+  },
+  "setInterval runs until clearInterval": async () => {
+    const seen: string[] = [];
+
+    await new Promise<void>((resolve) => {
+      const timer = setInterval(
+        (name: string) => {
+          seen.push(name);
+
+          if (seen.length < 3) return;
+          clearInterval(timer);
+          resolve();
+        },
+        5,
+        "tick",
+      );
+    });
+    await wait(50);
+
+    return seen;
+  },
   "async generators and `finally`": async () => {
     const seen: unknown[] = [];
 

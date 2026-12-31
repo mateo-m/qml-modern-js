@@ -1,7 +1,7 @@
 {
   "name": "qml-modern-js",
   "version": "0.1.0",
-  "description": "Run modern TypeScript in the JavaScript engine of QML (Qt 5.15)",
+  "description": "Run modern TypeScript in the JavaScript engine of QML (Qt 5.15 and Qt 6)",
   "license": "MIT",
   "private": true,
   "type": "module",

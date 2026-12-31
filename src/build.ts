@@ -6,6 +6,7 @@ import { build } from "esbuild";
 import type { BuildOptions, BuildResult, Plugin } from "esbuild";
 
 import { createDisplayNames, createScripts } from "./display-names.ts";
+import { createQmlDeclarationsPlugin } from "./declarations.ts";
 import { createQmlIterationPlugin } from "./iteration.ts";
 import { createQmlSyntaxPlugin } from "./syntax.ts";
 import { createZodPlugins, zodGuard } from "./zod.ts";
@@ -89,6 +90,8 @@ export async function buildForQml({
     minifyIdentifiers: true,
     // esbuild cannot convert these RegExp forms to ES2016, and it converts the class and object forms to slow code. So it keeps them for Babel.
     supported: {
+      // In Qt 6.12, a tagged template such as String.raw can stop the app at a garbage collection.
+      "template-literal": false,
       "regexp-dot-all-flag": true,
       "regexp-named-capture-groups": true,
       "regexp-set-notation": true,
@@ -187,7 +190,19 @@ export async function buildForQml({
     logLevel: "warning",
   });
 
-  const code = readCode(app);
+  const ordered = await transformAsync(readCode(app), {
+    cwd: packageFolder,
+    babelrc: false,
+    configFile: false,
+    minified: true,
+    sourceType: "module",
+    plugins: [createQmlDeclarationsPlugin()],
+  });
+
+  const code = ordered?.code;
+
+  if (code === undefined || code === null) throw new Error("Babel gave no bundle.");
+
   const unsafeCall = UNSAFE_CALL.exec(code);
 
   if (unsafeCall !== null) {

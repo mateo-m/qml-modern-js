@@ -1,14 +1,14 @@
 # qml-modern-js
 
-Modern TypeScript and npm packages in QML apps for Qt 5.15.
+Modern TypeScript and npm packages in QML apps, on Qt 5.15 and Qt 6.
 
-QML runs JavaScript in the engine of Qt 5.15, which knows about ES2016 and has several faults. qml-modern-js compiles your TypeScript into one `.mjs` file that this engine can run, and adds what the engine does not have.
+QML has its own JavaScript engine. In Qt 5.15 it knows about ES2016 and has several faults, and Qt 6 still lacks much of the later language. qml-modern-js compiles your TypeScript into one `.mjs` file that this engine can run, and adds what the engine does not have.
 
 - **Current syntax.** Private fields, `async` code, optional chaining and more.
 - **npm packages.** The build puts them in the same file.
 - **Missing parts included.** `URL`, `Intl`, `TextDecoder`, timers and requests.
 - **Zod that is fast enough.** The build changes the parts of Zod that are slow in this engine.
-- **Tested in the real engine.** The tests run the output in Qt 5.15.
+- **Tested in the real engine.** The tests run the output in Qt 5.15 and Qt 6.
 
 ```ts
 import { buildForQml } from "qml-modern-js";

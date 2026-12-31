@@ -63,7 +63,6 @@
       ".": "example/app"
     }
   },
-  "external": ["setInterval"],
   "facts": [
     {"page": "Runtime", "says": "The default is 20 seconds", "file": "src/runtime/request.ts", "code": "ANSWER_LIMIT_MS = 20_000"},
     {"page": "Runtime", "says": "does not answer in 5 seconds", "file": "src/runtime/request.ts", "code": "SIZE_LIMIT_MS = 5000"}

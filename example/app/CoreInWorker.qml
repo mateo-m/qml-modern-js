@@ -8,5 +8,5 @@ WorkerScript {
     function post(message) { worker.sendMessage(message); }
 
     source: "core-worker.mjs"
-    onMessage: worker.posted(messageObject)
+    onMessage: function(messageObject) { worker.posted(messageObject); }
 }

@@ -19,6 +19,8 @@ Rectangle {
 
     Core {
         onIsReadyChanged: if (isReady) post({ kind: "readBooks", url: page.booksUrl })
-        onReceived: list.text = message.kind === "books" ? message.lines.join("\n") : page.failureText
+        onReceived: function(message) {
+            list.text = message.kind === "books" ? message.lines.join("\n") : page.failureText;
+        }
     }
 }

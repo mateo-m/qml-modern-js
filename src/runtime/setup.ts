@@ -45,6 +45,22 @@ export function startTimeout(run: (...values: unknown[]) => void, delayMs = 0, .
   return handle;
 }
 
+export function startInterval(run: (...values: unknown[]) => void, delayMs = 0, ...values: unknown[]) {
+  const handle = ++lastTimer;
+
+  const wait = () => {
+    timerRuns.set(handle, () => {
+      wait();
+      run(...values);
+    });
+    readHostTimers().start(handle, Math.max(0, delayMs));
+  };
+
+  wait();
+
+  return handle;
+}
+
 export function stopTimeout(handle: number | undefined) {
   if (handle !== undefined && timerRuns.delete(handle)) readHostTimers().stop(handle);
 }
