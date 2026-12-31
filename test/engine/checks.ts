@@ -313,6 +313,20 @@ export const checks: Readonly<Record<string, () => unknown>> = {
 
     return seen;
   },
+  "an object with its own async iterator": async () => {
+    const seen: unknown[] = [];
+
+    const numbers = {
+      async *[Symbol.asyncIterator]() {
+        yield* countTo(2);
+      },
+    };
+
+    for await (const value of numbers) seen.push(value);
+
+    return seen;
+  },
+  "the name of an AbortSignal": () => String(new AbortController().signal),
   "a timer that stops": async () => {
     let runs = 0;
     const timer = setTimeout(() => (runs += 1), 5);

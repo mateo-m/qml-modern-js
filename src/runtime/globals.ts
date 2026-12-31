@@ -52,6 +52,10 @@ class HostAbortSignal {
     return signal;
   }
 
+  get [Symbol.toStringTag]() {
+    return "AbortSignal";
+  }
+
   addEventListener(type: string, listener: AbortListener) {
     if (type === "abort") this.#listeners.add(listener);
   }

@@ -67,6 +67,11 @@ addMethods(String.prototype, {
   },
 });
 
+// esbuild converts `for await` to code that uses this same symbol when the engine has no `Symbol.asyncIterator`.
+if (!("asyncIterator" in (Symbol as object))) {
+  Object.defineProperty(Symbol, "asyncIterator", { value: Symbol.for("Symbol.asyncIterator") });
+}
+
 addMethods(Promise, {
   allSettled: (promises: Iterable<unknown>) =>
     Promise.all(
