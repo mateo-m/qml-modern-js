@@ -166,7 +166,7 @@ export async function buildForQml({
   // The first step writes WeakMap and defineProperty calls after it adds the injected files. So only a second step can replace them.
   const app = await build({
     stdin: { contents, resolveDir: packageFolder, loader: "js" },
-    inject: ["collections", "weak-collections", "properties", "iteration"].map(findRuntimeFile),
+    inject: ["arrays", "collections", "weak-collections", "properties", "iteration"].map(findRuntimeFile),
     define: {
       "Array.from": "hostCreateArray",
       "Object.defineProperties": "hostDefineProperties",

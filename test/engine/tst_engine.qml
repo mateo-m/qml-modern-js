@@ -1,8 +1,6 @@
 import QtQuick 2.15
 import QtTest 1.15
 import "checks" as Checks
-// The core adds methods to Array.prototype. In Qt 5.15, an array call that already ran before that can fail after a garbage collection. So the core must load before the other code of this file runs.
-import "checks/core.mjs" as Code
 import "expected.js" as Expected
 
 Item {
@@ -69,6 +67,23 @@ Item {
             loader.setSource(from.source, { booksUrl: Expected.address + "/books.json" });
             tryCompare(loader, "status", Loader.Ready);
             tryCompare(loader.item, "shownText", Expected.shownText);
+        }
+
+        function push(list, value) { list.push(value); return list.length; }
+
+        // A new method on Array.prototype can break the call in `push` after a garbage collection.
+        function test_array_calls_before_the_core() {
+            compare(push([], 1), 1);
+            var core = createTemporaryObject(checksCore, root, { inWorker: false });
+
+            tryCompare(core, "isReady", true);
+
+            for (var round = 0; round < 50; round++) {
+                gc();
+                compare(push([1], round), 2);
+            }
+
+            compare([].flatMap, undefined);
         }
     }
 }

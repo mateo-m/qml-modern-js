@@ -5,6 +5,13 @@ const SPREAD_NAME = "hostSpread";
 
 const DEFINE_NAME = "hostDefineProperties";
 
+const CALL_NAME = "hostCallMethod";
+
+const ARRAY_METHODS: ReadonlySet<string> = new Set([
+  ...["at", "flat", "flatMap", "findLast", "findLastIndex"],
+  ...["toSorted", "toSpliced", "toReversed"],
+]);
+
 type ClassNode = types.ClassDeclaration | types.ClassExpression;
 
 const isAccessor = (member: types.Node): member is types.ObjectMethod =>
@@ -50,6 +57,23 @@ function convertSpread(path: NodePath<types.ObjectExpression>) {
   }
 
   path.replaceWith(createSpread(sources));
+}
+
+function convertArrayCall({ node }: NodePath<types.CallExpression>) {
+  const { callee } = node;
+
+  if (
+    !types.isMemberExpression(callee) ||
+    callee.computed ||
+    !types.isIdentifier(callee.property) ||
+    !ARRAY_METHODS.has(callee.property.name) ||
+    types.isSuper(callee.object)
+  ) {
+    return;
+  }
+
+  node.callee = types.identifier(CALL_NAME);
+  node.arguments.unshift(callee.object, types.stringLiteral(callee.property.name));
 }
 
 function convertPrivateNames(path: NodePath<ClassNode>, prefix: string) {
@@ -114,13 +138,14 @@ function convertGroupMethods(path: NodePath<types.AssignmentExpression>) {
   );
 }
 
-/** Convert object spreads, private names, and escaped slashes to forms that Qt 5.15 reads correctly and fast. */
+/** Convert object spreads, new array methods, private names, and escaped slashes to forms that Qt 5.15 reads correctly and fast. */
 export function createQmlSyntaxPlugin() {
   let classes = 0;
 
   const plugin: PluginObj = {
     visitor: {
       ObjectExpression: { exit: convertSpread },
+      CallExpression: convertArrayCall,
       Program: {
         enter(program) {
           program.traverse({

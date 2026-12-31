@@ -3,6 +3,7 @@ import { runInNewContext } from "node:vm";
 
 import { transformSync } from "@babel/core";
 
+import { hostCallMethod } from "../src/runtime/arrays.ts";
 import { createQmlSyntaxPlugin } from "../src/syntax.ts";
 
 function convertSyntax(code: string) {
@@ -18,7 +19,11 @@ function convertSyntax(code: string) {
 function runConverted(code: string) {
   const answer: unknown = runInNewContext(
     `${convertSyntax(`function read() { ${code} }`)}; JSON.stringify(read());`,
-    { hostSpread: Object.assign, hostDefineProperties: Object.defineProperties },
+    {
+      hostSpread: Object.assign,
+      hostDefineProperties: Object.defineProperties,
+      hostCallMethod,
+    },
   );
 
   return answer;
@@ -89,4 +94,18 @@ test("a RegExp has no escaped slash, and matches the same text", () => {
 
   expect(convertSyntax(`function read() { ${code} }`)).toContain(String.raw`/^[ -\x2F]+$/`);
   expect(runConverted(code)).toBe("[false,true,true]");
+});
+
+test("a new array method becomes a function call", () => {
+  expect(convertSyntax("read().at(-1).flat();")).toBe(
+    'hostCallMethod(hostCallMethod(read(), "at", -1), "flat");',
+  );
+  expect(runConverted("return [1, [2, [3]]].flat(2).toReversed().at(0);")).toBe("3");
+});
+
+test("an object keeps its own method with the name of an array method", () => {
+  expect(
+    runConverted("return { step: 2, at(index) { return index * this.step; } }.at(3);"),
+  ).toBe("6");
+  expect(() => runConverted("return {}.at(3);")).toThrow("at is not a function");
 });

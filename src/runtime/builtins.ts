@@ -1,4 +1,4 @@
-// Qt 5.15 stops at ES2016. Its standard prototypes accept a new method, but the methods they already have are read-only. So this file adds only what is missing.
+// Qt 5.15 stops at ES2016. Its standard prototypes accept a new method, but the methods they already have are read-only. So this file adds only what is missing. The methods of arrays are in `arrays.ts`.
 
 type Method = (this: never, ...values: never[]) => unknown;
 
@@ -24,70 +24,6 @@ addMethods(Object, {
     return record;
   },
   hasOwn: (target: object, key: PropertyKey) => Object.prototype.hasOwnProperty.call(target, key),
-});
-
-function addValues(flattened: unknown[], values: readonly unknown[], depth: number) {
-  for (let index = 0; index < values.length; index += 1) {
-    const value = values[index];
-
-    if (depth >= 1 && Array.isArray(value)) addValues(flattened, value, depth - 1);
-    else flattened.push(value);
-  }
-}
-
-addMethods(Array.prototype, {
-  at(this: readonly unknown[], index: number) {
-    return this[computeIndex(this.length, index)];
-  },
-  flat(this: readonly unknown[], depth = 1) {
-    const flattened: unknown[] = [];
-
-    addValues(flattened, this, depth);
-
-    return flattened;
-  },
-  flatMap(
-    this: readonly unknown[],
-    map: (value: unknown, index: number, list: readonly unknown[]) => unknown,
-  ) {
-    const flattened: unknown[] = [];
-
-    for (let index = 0; index < this.length; index += 1) {
-      const value = map(this[index], index, this);
-
-      if (Array.isArray(value)) addValues(flattened, value, 0);
-      else flattened.push(value);
-    }
-
-    return flattened;
-  },
-  findLast(this: readonly unknown[], match: (value: unknown, index: number) => boolean) {
-    for (let index = this.length - 1; index >= 0; index -= 1) {
-      if (match(this[index], index)) return this[index];
-    }
-
-    return undefined;
-  },
-  findLastIndex(this: readonly unknown[], match: (value: unknown, index: number) => boolean) {
-    for (let index = this.length - 1; index >= 0; index -= 1) {
-      if (match(this[index], index)) return index;
-    }
-
-    return -1;
-  },
-  toSorted(this: readonly unknown[], compare?: (one: unknown, other: unknown) => number) {
-    return [...this].sort(compare);
-  },
-  toSpliced(this: readonly unknown[], start: number, count: number, ...added: unknown[]) {
-    const copy = [...this];
-
-    copy.splice(start, count, ...added);
-
-    return copy;
-  },
-  toReversed(this: readonly unknown[]) {
-    return [...this].reverse();
-  },
 });
 
 addMethods(String.prototype, {
