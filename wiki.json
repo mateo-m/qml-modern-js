@@ -1,0 +1,52 @@
+{
+  "pages": {
+    "README": [
+      "src/*",
+      "src/runtime/index.ts",
+      "src/runtime/setup.ts",
+      "src/runtime/web.ts",
+      "src/runtime/zod.ts",
+      "example/**",
+      "package.json",
+      "tools/check-engine.ts",
+      ".github/workflows/release.yml"
+    ],
+    "Home": [
+      "README.md"
+    ],
+    "Runtime": [
+      "src/runtime/index.ts",
+      "src/runtime/setup.ts",
+      "src/runtime/request.ts",
+      "src/runtime/text.ts"
+    ],
+    "JavaScript-engine": [
+      "src/*",
+      "src/runtime/*"
+    ]
+  },
+  "code": [
+    "src/**"
+  ],
+  "surface": [
+    {
+      "exports": "src/index.ts"
+    },
+    {
+      "exports": "src/runtime/index.ts"
+    },
+    {
+      "command": [
+        "bun",
+        "src/cli.ts"
+      ],
+      "title": "Command line"
+    }
+  ],
+  "qml": {
+    "header": "import QtQuick 2.15",
+    "folders": {
+      ".": "example/app"
+    }
+  }
+}

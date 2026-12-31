@@ -2,7 +2,7 @@
 
 A compiler and a small runtime that let a QML app use modern TypeScript. QML runs JavaScript in the engine of Qt 5.15, which knows about ES2016 and has several faults. With this package, the app can use npm packages, private fields, `async` code, `URL`, `Intl`, and Zod.
 
-The build gives one `.mjs` file that QML imports. [docs/engine.md](docs/engine.md) lists what the engine has, what the build converts, and what cannot work.
+The build gives one `.mjs` file that QML imports. [The JavaScript engine](https://github.com/mateo-m/qml-modern-js/wiki/JavaScript-engine) lists what the engine has, what the build converts, and what cannot work.
 
 ## Requirements
 
@@ -286,7 +286,7 @@ CoreInWorker 1.0 CoreInWorker.qml
 CoreOnScreenThread 1.0 CoreOnScreenThread.qml
 ```
 
-On the screen thread, start the core before other QML code calls array methods. [docs/engine.md](docs/engine.md#array-calls-that-ran-before-the-core-loaded) gives the reason.
+On the screen thread, start the core before other QML code calls array methods. The wiki gives [the reason](https://github.com/mateo-m/qml-modern-js/wiki/JavaScript-engine#array-calls-that-ran-before-the-core-loaded).
 
 ## Build API
 
@@ -329,18 +329,11 @@ For plugins, aliases, and defines, write a build script.
 
 Import these functions from `qml-modern-js/runtime` in the core. The build adds the runtime to the bundle, and the app and the build share one copy.
 
-| Function | Effect |
-| --- | --- |
-| `installHostTimers({ start, stop })` | Gives the QML timers to the bundle. `start` gets a handle and a delay in milliseconds. `stop` gets a handle. Call this first, because `setTimeout` throws before it. |
-| `fireHostTimer(handle)` | Runs the code that waits for this timer. Call it when the QML timer fires. |
-| `installHostLanguage(language)` | Sets `navigator.language`, which is `en` before this call. |
-| `sendRequest(sendXhr, ask)` | Sends one HTTP request. The answer is the finished `XMLHttpRequest`, or `null` when no answer came. |
-| `readFileSize(sendXhr, url)` | Gives the size of a file, or `null` when the server does not send parts of files. |
-| `readFilePart(sendXhr, ask)` | Reads a part of a file and measures the time that it takes. |
-| `decodeUtf8Letters(letters)` | Decodes UTF-8 from a string that has one letter for each byte. The result is `null` when the bytes are not UTF-8. |
-| `convertBytesToLetters(bytes)` | Makes such a string from a `Uint8Array`. |
+- `installHostTimers`, `fireHostTimer`, and `installHostLanguage` connect the core to the QML side.
+- `sendRequest`, `readFileSize`, and `readFilePart` read from a server.
+- `decodeUtf8Letters` and `convertBytesToLetters` change bytes into text.
 
-`sendXhr` is a function that calls `xhr.send(body)`. On the screen thread it must be in a QML file, as in the example.
+[Runtime](https://github.com/mateo-m/qml-modern-js/wiki/Runtime) describes each function.
 
 ## Zod
 
@@ -360,10 +353,10 @@ zod: { schemaFiles: /schemas\.ts$/ }
 
 ## Limits
 
-- No BigInt, no lookbehind, and no `fetch`. See [docs/engine.md](docs/engine.md).
-- `new RegExp(text, "u")` finds a match only at the start of its search. A literal such as `/a/u` works. See [docs/engine.md](docs/engine.md#regexp).
+- No BigInt, no lookbehind, and no `fetch`. See [What cannot work](https://github.com/mateo-m/qml-modern-js/wiki/JavaScript-engine#what-cannot-work).
+- `new RegExp(text, "u")` finds a match only at the start of its search. A literal such as `/a/u` works. See [RegExp](https://github.com/mateo-m/qml-modern-js/wiki/JavaScript-engine#regexp).
 - `Intl` knows English only.
-- This package was never tested on a Freebox Player, the device it was first written for. The engine tests passed in Qt 5.15.2 on Windows. CI is set up to run them in the Qt 5.15 of Ubuntu. Some notes in the source and in `docs/engine.md` come from an app that was measured on a Player, and they say so.
+- This package was never tested on a Freebox Player, the device it was first written for. The engine tests passed in Qt 5.15.2 on Windows. CI is set up to run them in the Qt 5.15 of Ubuntu. Some notes in the source and in the wiki come from an app that was measured on a Player, and they say so.
 
 ## Development
 
@@ -381,6 +374,14 @@ bun run test:engine
 - Without these tools, set `QT5_PYTHON` to a Python that has the `PyQt5` package.
 
 A tag `v<version>` makes a release.
+
+## Documentation
+
+The [wiki](https://github.com/mateo-m/qml-modern-js/wiki) has the rest of the documentation, and [wiki-check](https://github.com/mateo-m/wiki-check) keeps it equal to the code. Clone the wiki into `.wiki`, change the code and the pages together, then run:
+
+```sh
+bun run wiki eval
+```
 
 ## License
 

@@ -1,4 +1,7 @@
 node_modules/
 dist/
 *.tgz
+!vendor/*.tgz
+.wiki/
+.wiki-examples/
 example/app/core.mjs

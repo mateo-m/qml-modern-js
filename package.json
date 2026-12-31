@@ -10,8 +10,7 @@
     "url": "git+ssh://git@github.com/mateo-m/qml-modern-js.git"
   },
   "files": [
-    "dist",
-    "docs"
+    "dist"
   ],
   "bin": {
     "qml-modern-js": "./dist/cli.js"
@@ -30,7 +29,8 @@
     "build": "bun tools/build.ts",
     "typecheck": "tsc",
     "test": "bun test",
-    "test:engine": "bun tools/build.ts && bun tools/check-engine.ts"
+    "test:engine": "bun tools/build.ts && bun tools/check-engine.ts",
+    "wiki": "bun run build && cd example && bun build.ts && cd .. && wiki-check"
   },
   "dependencies": {
     "@babel/core": "7.29.7",
@@ -58,6 +58,7 @@
     "@types/babel__core": "7.20.5",
     "@types/bun": "1.4.4",
     "typescript": "7.0.2",
+    "wiki-check": "file:vendor/wiki-check-0.1.0.tgz",
     "zod": "4.4.3"
   },
   "engines": {
