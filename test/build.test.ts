@@ -31,6 +31,16 @@ test.each(["(?<=a)b", "(?<!a)b"])(
   BUILD_LIMIT_MS,
 );
 
+test(
+  "a template string becomes a call of concat",
+  async () => {
+    const code = await build("export const greet = (name: string) => `Hello ${name}!`;");
+
+    expect(code).toContain('"Hello ".concat(');
+  },
+  BUILD_LIMIT_MS,
+);
+
 // Better Auth reads `navigator.onLine` when `navigator` exists, and then thinks that there is no connection.
 test(
   "a package finds no navigator of a browser",

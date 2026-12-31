@@ -25,6 +25,12 @@ test("a method and a function declare their own variables", () => {
   );
 });
 
+test("a read before the declaration gives undefined", () => {
+  const code = "(() => { const read = () => value; const first = String(read()); let value = 3; return [first, read()]; })()";
+
+  expect(runInNewContext(convert(code))).toEqual(["undefined", 3]);
+});
+
 test("the code gives the same answers", () => {
   const code = `
     const reads = [];

@@ -1,7 +1,7 @@
 import type { NodePath, PluginObj } from "@babel/core";
 import { types } from "@babel/core";
 
-/** Declare a variable before the code that uses it. Qt 6 gives a warning for each use above the declaration, also when that code runs later. */
+/** Declare a variable before the code that uses it. Qt 6 gives a warning for each use above the declaration, also when that code runs later. Code that reads the variable too early gets undefined and no ReferenceError, as in a bundle of esbuild. */
 function declareFirst(path: NodePath<types.Program | types.Function>) {
   const names: string[] = [];
 
