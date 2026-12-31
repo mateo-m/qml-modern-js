@@ -25,7 +25,7 @@ export function fireHostTimer(handle: number) {
   run?.();
 }
 
-/** Set `navigator.language`, which is `en` before this call. */
+/** Set `globalThis.navigator.language`, which is `en` before this call. */
 export function installHostLanguage(language: string) {
   hostNavigator.language = language;
 }

@@ -99,6 +99,7 @@ function createAbortError(name: "AbortError" | "TimeoutError") {
 const nativeGlobal: typeof globalThis = new Function("return this")();
 
 // The global object of QML is read-only. This object holds the added names, and it reads every other name from the global object.
+// `navigator` is only here, and not a name of its own. A package that finds `typeof navigator` takes the path for a browser. Better Auth, for example, then reads `navigator.onLine` and thinks that there is no connection.
 const hostGlobal = Object.assign(Object.create(nativeGlobal), {
   crypto: hostCrypto,
   navigator: hostNavigator,
@@ -149,7 +150,6 @@ export {
   HostTextDecoder as TextDecoder,
   HostTextEncoder as TextEncoder,
   hostCrypto as crypto,
-  hostNavigator as navigator,
   hostGlobal as globalThis,
   hostPerformance as performance,
   hostStructuredClone as structuredClone,

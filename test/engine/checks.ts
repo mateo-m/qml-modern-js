@@ -238,7 +238,7 @@ export const checks: Readonly<Record<string, () => unknown>> = {
 
     copy.items.push(2);
 
-    return [list, copy, typeof globalThis.crypto.getRandomValues, typeof navigator.userAgent];
+    return [list, copy, typeof globalThis.crypto.getRandomValues, typeof globalThis.navigator.userAgent];
   },
   "random bytes": () => {
     const bytes = crypto.getRandomValues(new Uint8Array(32));
