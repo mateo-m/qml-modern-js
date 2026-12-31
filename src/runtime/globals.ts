@@ -149,6 +149,7 @@ export {
   HostTextDecoder as TextDecoder,
   HostTextEncoder as TextEncoder,
   hostCrypto as crypto,
+  hostNavigator as navigator,
   hostGlobal as globalThis,
   hostPerformance as performance,
   hostStructuredClone as structuredClone,
