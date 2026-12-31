@@ -1,0 +1,288 @@
+import * as z from "zod";
+
+class Counter {
+  static #made = 0;
+  #count = 0;
+  readonly label = "counter";
+
+  constructor(start: number) {
+    this.#count = start;
+    Counter.#made += 1;
+  }
+
+  static isCounter(value: object) {
+    return #count in value;
+  }
+
+  static get made() {
+    return Counter.#made;
+  }
+
+  get #double() {
+    return this.#count * 2;
+  }
+
+  #add(step: number) {
+    this.#count += step;
+
+    return this;
+  }
+
+  grow(step: number) {
+    return this.#add(step).#double;
+  }
+}
+
+class NamedCounter extends Counter {
+  #name = "named";
+
+  read = () => {
+    if (this.#name !== "") return `${this.#name} ${this.grow(1)}`;
+
+    return "";
+  };
+}
+
+class Shape {
+  readonly #sides = [1, 2, 3];
+
+  // Qt 5.15 rejects a `const` that has the name of the getter around it.
+  get sides() {
+    const sides = this.#sides.map((side) => side * 2);
+
+    return sides;
+  }
+}
+
+const wait = (delayMs: number) => new Promise((resolve) => setTimeout(resolve, delayMs));
+
+async function* countTo(last: number) {
+  for (let next = 1; next <= last; next += 1) {
+    await wait(1);
+    yield next;
+  }
+}
+
+const userSchema = z.object({
+  name: z.string().trim().min(1),
+  age: z.int().min(0).optional(),
+  tags: z.array(z.string()).default([]),
+  role: z.enum(["reader", "writer"]).default("reader"),
+  site: z.url().optional(),
+  born: z.union([z.iso.date(), z.iso.datetime()]).optional(),
+});
+
+const treeSchema = z.strictObject({
+  users: z.array(userSchema),
+  byName: z.record(z.string(), userSchema).optional(),
+  kind: z.discriminatedUnion("type", [
+    z.object({ type: z.literal("one"), value: z.number() }),
+    z.object({ type: z.literal("many"), values: z.tuple([z.string(), z.boolean()]) }),
+  ]),
+});
+
+const readTree = (input: unknown) => {
+  const read = treeSchema.safeParse(input);
+
+  return read.success ? read.data : read.error.issues;
+};
+
+const BYTES = [0x61, 0xc3, 0xa9, 0xe2, 0x82, 0xac, 0xf0, 0x9f, 0x98, 0x80, 0xff, 0x62];
+
+/** Each check gives a value that JSON can hold. The value in Qt must be the value in Bun. */
+export const checks: Readonly<Record<string, () => unknown>> = {
+  "private fields, methods, and accessors": () => {
+    const counter = new NamedCounter(4);
+    const { read } = counter;
+
+    return [counter.grow(2), read(), Counter.made, counter.label];
+  },
+  "`in` with a private name": () => [Counter.isCounter(new Counter(1)), Counter.isCounter({})],
+  "a constant with the name of its getter": () => new Shape().sides,
+  "`for...of` on each type of source": () => {
+    const seen: unknown[] = [];
+
+    for (const item of [1, 2]) seen.push(item);
+    for (const [key, value] of new Map([["a", 1]])) seen.push(key, value);
+    for (const item of new Set(["b", "b"])) seen.push(item);
+    for (const letter of "é😀") seen.push(letter);
+    for (const [index, item] of ["c"].entries()) seen.push(index, item);
+    for (const key in { d: 1 }) seen.push(key);
+
+    return seen;
+  },
+  "spread and rest": () => {
+    const add = (...values: number[]) => values.reduce((sum, value) => sum + value, 0);
+    const { first, ...others } = { first: 1, second: 2, ...{ third: 3 } };
+
+    return [add(...new Set([1, 2, 3])), first, others, [...[1], ...new Map([[2, 3]]).keys()]];
+  },
+  "patterns with defaults": () => {
+    const swap = ([one, other] = [1, 2]) => [other, one];
+    const read = ({ list: [head = 0, ...tail] = [5, 6] }: { list?: number[] }) => [head, tail];
+
+    return [swap(), swap([3, 4]), read({}), read({ list: [7, 8, 9] })];
+  },
+  "optional access and default operators": () => {
+    const box: { value?: { list?: number[] }; count?: number } = {};
+
+    box.count ??= 3;
+
+    return [box.value?.list?.[0] ?? "none", box.count, 2 ** 10];
+  },
+  "RegExp with named groups, dotAll, and Unicode classes": () => {
+    const date = /(?<year>\d{4})-(?<month>\d{2})/.exec("in 2024-05");
+
+    return [
+      date?.groups?.year,
+      /a.b/s.test("a\nb"),
+      /^\p{L}+/u.exec("Été 2024")?.[0],
+      "a-b_c".replace(/(\w)-(\w)/, "$2-$1"),
+      /^[ -/]+$/.test("!"),
+      [..."a1b2".matchAll(/[a-z](\d)/g)].map((match) => match[1]),
+    ];
+  },
+  "Map and Set": () => {
+    const key = {};
+    const map = new Map<unknown, unknown>([[key, 1], [Number.NaN, 2], ["a", 3]]);
+    const set = new Set([1, 2, 1]);
+
+    map.delete("a");
+    map.set(0, "zero");
+
+    return [map.get(key), map.get(Number.NaN), map.get(-0), map.size, [...set], [...map.values()]];
+  },
+  "WeakMap and WeakSet": () => {
+    const key = {};
+    const frozen = Object.freeze({});
+    const map = new WeakMap<object, number>([[key, 1], [frozen, 2]]);
+    const set = new WeakSet([key]);
+
+    for (let index = 0; index < 2000; index += 1) map.set({}, index);
+
+    return [map.get(key), map.get(frozen), map.has({}), set.has(key), set.has(frozen)];
+  },
+  "a value property that becomes a getter": () => {
+    const box = { value: 1 };
+
+    Object.defineProperty(box, "value", { get: () => 2, configurable: true, enumerable: true });
+
+    return box.value;
+  },
+  "methods newer than ES2016": () => [
+    Object.fromEntries([["a", 1]]),
+    Object.entries({ b: 2 }),
+    [1, [2, [3]]].flat(),
+    [1, 2].flatMap((value) => [value, value]),
+    [1, 2, 3].at(-1),
+    [3, 1, 2].toSorted(),
+    [1, 2, 3].findLast((value) => value < 3),
+    "7".padStart(3, "0"),
+    " a ".trimEnd(),
+    "a-b-a".replaceAll("a", "c"),
+    Object.hasOwn({ a: 1 }, "a"),
+  ],
+  "URL and URLSearchParams": () => {
+    const url = new URL("../b?x=1&y=é#top", "https://example.org:8443/a/c/");
+
+    url.searchParams.set("x", "a b");
+    url.searchParams.append("z", "2");
+
+    return [url.href, url.host, url.pathname, [...url.searchParams], URL.parse("bad")];
+  },
+  Intl: () => [
+    new Intl.DisplayNames(["en"], { type: "language" }).of("pt-BR"),
+    new Intl.DisplayNames(["en"], { type: "region" }).of("JP"),
+    new Intl.PluralRules("en").select(1),
+    new Intl.NumberFormat("en", { minimumFractionDigits: 1 }).format(8),
+    new Intl.Locale("zh-TW").maximize().script,
+    new Intl.ListFormat("en", { type: "unit" }).format(["a", "b"]),
+  ],
+  "text and bytes": () => [
+    [...new TextEncoder().encode("aé€😀")],
+    new TextDecoder().decode(new Uint8Array(BYTES)),
+    btoa("abc"),
+    atob("YWJj"),
+  ],
+  "errors with a new name": () => {
+    const error = new Error("first");
+
+    error.name = "ReadError";
+    error.message = "second";
+
+    return [String(error), error instanceof Error, new TypeError("no") instanceof Error];
+  },
+  "AbortController and AbortSignal": () => {
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal]);
+    const seen: string[] = [];
+
+    signal.addEventListener("abort", () => seen.push("abort"));
+    controller.abort();
+
+    return [signal.aborted, seen];
+  },
+  "structuredClone and globalThis": () => {
+    const list = { items: [1] };
+    const copy = structuredClone(list);
+
+    copy.items.push(2);
+
+    return [list, copy, typeof globalThis.crypto.getRandomValues];
+  },
+  "random bytes": () => {
+    const bytes = crypto.getRandomValues(new Uint8Array(32));
+
+    return [bytes.length, new Set(bytes).size > 1];
+  },
+  "async functions run in order": async () => {
+    const seen: string[] = [];
+
+    const run = async (name: string, delayMs: number) => {
+      seen.push(`${name} starts`);
+      await wait(delayMs);
+      seen.push(`${name} ends`);
+
+      return name;
+    };
+
+    const names = await Promise.all([run("slow", 120), run("fast", 5)]);
+
+    return [names, seen];
+  },
+  "async generators and `finally`": async () => {
+    const seen: unknown[] = [];
+
+    try {
+      for await (const value of countTo(3)) seen.push(value);
+      throw new Error("stop");
+    } catch (error) {
+      seen.push(error instanceof Error ? error.message : "");
+    } finally {
+      seen.push("end");
+    }
+
+    return seen;
+  },
+  "a timer that stops": async () => {
+    let runs = 0;
+    const timer = setTimeout(() => (runs += 1), 5);
+
+    clearTimeout(timer);
+    await wait(60);
+
+    return runs;
+  },
+  "Zod reads a good value": () =>
+    readTree({
+      users: [{ name: " Ada ", age: 36, site: "https://example.org" }, { name: "Bo", tags: ["x"] }],
+      byName: { ada: { name: "Ada", role: "writer", born: "1815-12-10" } },
+      kind: { type: "many", values: ["a", true] },
+    }),
+  "Zod names each problem": () =>
+    readTree({
+      users: [{ name: "", age: 1.5, site: "bad" }, { tags: "x" }],
+      kind: { type: "none" },
+      extra: 1,
+    }),
+};
