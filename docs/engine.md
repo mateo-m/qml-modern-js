@@ -6,7 +6,7 @@ The sources of the statements on this page:
 
 - **Measured on a Player** marks a value from an app that ran on a real Freebox Player.
 - Two faults that stop the app, the `WeakMap` and the property that becomes a getter, were reproduced in Qt 5.15.19 on macOS and in Qt 5.15.8 on 32-bit Linux.
-- `bun run test:engine` checks the converted forms in Qt 5.15.2 on Windows and in the Qt 5.15 of Ubuntu.
+- `bun run test:engine` checks the converted forms. It passed in Qt 5.15.2 on Windows. CI is set up to run it in the Qt 5.15 of Ubuntu.
 - This package itself was never tested on a Player.
 
 ## What each part of the language becomes

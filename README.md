@@ -363,7 +363,7 @@ zod: { schemaFiles: /schemas\.ts$/ }
 - No BigInt, no lookbehind, and no `fetch`. See [docs/engine.md](docs/engine.md).
 - A RegExp with the `u` flag finds a match only at the start of its search. See [docs/engine.md](docs/engine.md#regexp).
 - `Intl` knows English only.
-- This package was never tested on a Freebox Player. The tests run in Qt 5.15 on Linux and Windows. Some notes in the source and in `docs/engine.md` come from an app that was measured on a Player, and they say so.
+- This package was never tested on a Freebox Player. The engine tests passed in Qt 5.15.2 on Windows. CI is set up to run them in the Qt 5.15 of Ubuntu. Some notes in the source and in `docs/engine.md` come from an app that was measured on a Player, and they say so.
 
 ## Development
 
