@@ -115,7 +115,7 @@ function convertGroupMethods(path: NodePath<types.AssignmentExpression>) {
 }
 
 /** Convert object spreads, private names, and escaped slashes to forms that Qt 5.15 reads correctly and fast. */
-export function createPlayerSyntaxPlugin() {
+export function createQmlSyntaxPlugin() {
   let classes = 0;
 
   const plugin: PluginObj = {

@@ -1,2 +1,2 @@
-export { buildForPlayer } from "./build.ts";
-export type { BundleStep, PlayerBuild } from "./build.ts";
+export { buildForQml } from "./build.ts";
+export type { BundleStep, QmlBuild } from "./build.ts";

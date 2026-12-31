@@ -1,20 +1,20 @@
 {
-  "name": "freebox-js",
+  "name": "qml-modern-js",
   "version": "0.1.0",
-  "description": "Run modern TypeScript in the JavaScript engine of a FreeboxOS app (Qt 5.15)",
+  "description": "Run modern TypeScript in the JavaScript engine of QML (Qt 5.15)",
   "license": "UNLICENSED",
   "private": true,
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "git+ssh://git@github.com/mateo-m/freebox-js.git"
+    "url": "git+ssh://git@github.com/mateo-m/qml-modern-js.git"
   },
   "files": [
     "dist",
     "docs"
   ],
   "bin": {
-    "freebox-js": "./dist/cli.js"
+    "qml-modern-js": "./dist/cli.js"
   },
   "exports": {
     ".": {
@@ -41,6 +41,7 @@
     "@babel/plugin-transform-named-capturing-groups-regex": "7.29.7",
     "@babel/plugin-transform-spread": "7.29.8",
     "@babel/plugin-transform-unicode-property-regex": "7.29.7",
+    "@babel/plugin-transform-unicode-regex": "7.29.7",
     "@babel/plugin-transform-unicode-sets-regex": "7.29.7",
     "core-js-pure": "3.52.0",
     "esbuild": "0.28.2"

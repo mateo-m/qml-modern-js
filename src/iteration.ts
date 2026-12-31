@@ -178,7 +178,7 @@ function showSuperSpread(program: NodePath<types.Program>) {
 }
 
 /** Convert each `for...of`, `for...in`, spread, and array pattern to an index loop, which is much faster in Qt 5.15. */
-export function createPlayerIterationPlugin() {
+export function createQmlIterationPlugin() {
   const plugin: PluginObj = {
     visitor: {
       Program: {

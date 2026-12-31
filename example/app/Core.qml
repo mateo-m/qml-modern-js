@@ -3,7 +3,7 @@ import QtQuick 2.15
 Item {
     id: core
 
-    // A WorkerScript opens only files. In developer mode, a Player opens the app from an HTTP address, so the code then runs on the screen thread.
+    // A WorkerScript opens only files. An app that opens from an HTTP address thus runs this code on the screen thread.
     property bool inWorker: /^(file|qrc):/.test(Qt.resolvedUrl("."))
     readonly property bool isReady: thread.status === Loader.Ready
     property var timers: ({})

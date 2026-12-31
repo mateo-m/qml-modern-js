@@ -7,7 +7,7 @@ import { checks } from "../test/engine/checks.ts";
 
 const packageFolder = join(import.meta.dirname, "..");
 
-const folder = mkdtempSync(join(tmpdir(), "freebox-js-"));
+const folder = mkdtempSync(join(tmpdir(), "qml-modern-js-"));
 
 const appFolder = join(folder, "app");
 
@@ -30,7 +30,7 @@ async function installApp(target: string, dependencies: Readonly<Record<string, 
     JSON.stringify({
       private: true,
       type: "module",
-      dependencies: { "freebox-js": `file:../${manifest.name}-${manifest.version}.tgz`, ...dependencies },
+      dependencies: { "qml-modern-js": `file:../${manifest.name}-${manifest.version}.tgz`, ...dependencies },
     }),
   );
   await run(["bun", "install", "--ignore-scripts"], target);
@@ -87,10 +87,10 @@ try {
   cpSync(join(appFolder, "app"), join(testFolder, "example"), { recursive: true });
   cpSync(join(appFolder, "app"), join(testFolder, "checks"), { recursive: true });
   await run(
-    ["bun", "x", "freebox-js", "checks/core.ts", checksCore, "--schema-files", "checks\\.ts$"],
+    ["bun", "x", "qml-modern-js", "checks/core.ts", checksCore, "--schema-files", "checks\\.ts$"],
     appFolder,
   );
-  await run(["bun", "x", "freebox-js", "core.ts", "core.mjs"], plainFolder);
+  await run(["bun", "x", "qml-modern-js", "core.ts", "core.mjs"], plainFolder);
 
   const values: Record<string, unknown> = {};
 

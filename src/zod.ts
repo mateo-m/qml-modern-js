@@ -6,7 +6,7 @@ import type { Plugin } from "esbuild";
 import { convertSchemasToLazy } from "./lazy-schemas.ts";
 
 const createZodError = (part: string) =>
-  `freebox-js changes the source of Zod, and this version of Zod has other code. Install Zod 4.4. The part that changed: ${part}`;
+  `qml-modern-js changes the source of Zod, and this version of Zod has other code. Install Zod 4.4. The part that changed: ${part}`;
 
 const ZOD_METHOD_START = `const proto = Object.getPrototypeOf(inst);
     let installed`;
@@ -265,7 +265,7 @@ export const zodGuard: Plugin = {
   name: "zod-guard",
   setup: ({ onResolve }) => {
     onResolve({ filter: /^zod(?:\/|$)/ }, ({ importer }) => ({
-      errors: [{ text: `${importer} imports Zod. Give the \`zod\` option to buildForPlayer.` }],
+      errors: [{ text: `${importer} imports Zod. Give the \`zod\` option to buildForQml.` }],
     }));
   },
 };

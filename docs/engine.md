@@ -4,7 +4,7 @@ The engine is called V4. It is not the V8 of Chrome. It knows about ES2016, has 
 
 The sources of the statements on this page:
 
-- **Measured on a Player** marks a value from an app that ran on a real Freebox Player.
+- **Measured on a Player** marks a value from an app that ran on a real Freebox Player, a TV box with a slow processor. The numbers are lower on a computer.
 - Two faults that stop the app, the `WeakMap` and the property that becomes a getter, were reproduced in Qt 5.15.19 on macOS and in Qt 5.15.8 on 32-bit Linux.
 - `bun run test:engine` checks the converted forms. It passed in Qt 5.15.2 on Windows. CI is set up to run it in the Qt 5.15 of Ubuntu.
 - This package itself was never tested on a Player.
@@ -25,7 +25,7 @@ The sources of the statements on this page:
 | `Map` and `Set` | Classes of the runtime. |
 | `WeakMap` and `WeakSet` | Classes of the runtime that keep the value on the key. |
 | `Object.defineProperty` | A function of the runtime that avoids a fault. |
-| RegExp with named groups, the `s` flag, the `v` flag, or `\p{…}` | An older RegExp with the same matches. |
+| RegExp with named groups, the `s` flag, the `u` flag, the `v` flag, or `\p{…}` | An older RegExp with the same matches. |
 
 These conversions change some details:
 
@@ -69,15 +69,17 @@ QML does not accept a new global, so the build replaces each use of these names 
 - **BigInt.** V4 has no such type. A literal such as `1n` stops the build. `BigInt(value)` gives a plain number, because some packages call it when they load. Arithmetic above 2^53 gives wrong results, without an error.
 - **Lookbehind.** V4 cannot read `(?<=…)` and `(?<!…)`. The build stops and shows the RegExp.
 - **Secure random numbers.** There is no secure source. `crypto.getRandomValues` uses `Math.random`, and its numbers can be guessed. Never use them for a key, a token, or a password.
-- **`fetch` and streams.** `fetch` is undefined. Use `sendRequest` from `freebox-js/runtime`.
+- **`fetch` and streams.** `fetch` is undefined. Use `sendRequest` from `qml-modern-js/runtime`.
 - **Dynamic code.** V4 reads the text of `new Function` as ES2016, and the build cannot convert it.
 - **A `set` function on a property that already has a value.** `Object.defineProperty` throws, because V4 can stop the app. A `get` function runs once, and the property keeps its value.
 
 ## RegExp
 
-Two faults remain, because the build does not repair them:
+The build converts each RegExp literal with the `u` flag to one without it. In Qt 5.15.2, a RegExp with this flag finds a match only at the start of its search, as with the `y` flag. For example, `/a/u.exec("ba")` gives `null`, and `"a b".replace(/ /gu, "_")` changes nothing.
 
-- **The `u` flag.** A RegExp with this flag finds a match only at the start of its search, as with the `y` flag. In Qt 5.15.2, `/a/u.exec("ba")` gives `null`, and `"a b".replace(/ /gu, "_")` changes nothing. A RegExp that starts with `^` works. For other patterns, leave out the flag, or run `@babel/plugin-transform-unicode-regex` on your code first. The app gets no error, so also look at the packages that you use.
+The build cannot repair two faults:
+
+- **The `u` flag in `new RegExp(text, "u")`.** The build sees only literals, so the fault above stays here. A pattern that starts with `^` works. For other patterns, leave out the flag. The app gets no error, so also look at the packages that you use.
 - **Named groups in a replacement.** `match.groups` works, but `$<name>` in the second argument of `replace` does not, and a replace function gets no `groups`. Use `$1` or the position of the group.
 
 ## Array calls that ran before the core loaded

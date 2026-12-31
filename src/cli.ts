@@ -2,9 +2,9 @@
 import { statSync } from "node:fs";
 import { parseArgs } from "node:util";
 
-import { buildForPlayer } from "./build.ts";
+import { buildForQml } from "./build.ts";
 
-const USAGE = `Usage: freebox-js <entry> <outfile> [--zod] [--schema-files <pattern>]
+const USAGE = `Usage: qml-modern-js <entry> <outfile> [--zod] [--schema-files <pattern>]
 
   entry            The TypeScript or JavaScript file that starts the app
   outfile          The .mjs file to write
@@ -33,7 +33,7 @@ try {
     const schemaFiles = pattern === undefined ? undefined : new RegExp(pattern);
     const usesZod = values.zod === true || schemaFiles !== undefined;
 
-    await buildForPlayer({ entry, outfile, zod: usesZod ? { schemaFiles } : undefined });
+    await buildForQml({ entry, outfile, zod: usesZod ? { schemaFiles } : undefined });
     console.info(`Wrote ${outfile} (${Math.ceil(statSync(outfile).size / 1024)} KB)`);
   }
 } catch (error) {

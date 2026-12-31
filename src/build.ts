@@ -6,8 +6,8 @@ import { build } from "esbuild";
 import type { BuildOptions, BuildResult, Plugin } from "esbuild";
 
 import { createDisplayNames, createScripts } from "./display-names.ts";
-import { createPlayerIterationPlugin } from "./iteration.ts";
-import { createPlayerSyntaxPlugin } from "./syntax.ts";
+import { createQmlIterationPlugin } from "./iteration.ts";
+import { createQmlSyntaxPlugin } from "./syntax.ts";
 import { createZodPlugins, zodGuard } from "./zod.ts";
 
 const packageFolder = join(import.meta.dirname, "..");
@@ -22,7 +22,7 @@ const LOOKBEHIND = /.{0,40}\(\?<[=!].{0,40}/;
 /** The first esbuild step. A tool that builds again and again can keep an esbuild context here. */
 export type BundleStep = (options: BuildOptions) => Promise<BuildResult>;
 
-export type PlayerBuild = {
+export type QmlBuild = {
   /** The TypeScript or JavaScript file that starts the app. Its exports are the exports of the bundle. */
   readonly entry: string;
   /** The `.mjs` file to write. */
@@ -50,7 +50,7 @@ function readCode(result: BuildResult) {
 }
 
 /** Bundle an app for Qt 5.15, write the bundle to `outfile`, and return its code. */
-export async function buildForPlayer({
+export async function buildForQml({
   entry,
   outfile,
   zod,
@@ -58,7 +58,7 @@ export async function buildForPlayer({
   alias = {},
   define = {},
   bundle = build,
-}: PlayerBuild) {
+}: QmlBuild) {
   const zodSetup = findRuntimeFile("zod");
 
   const zodPlugins =
@@ -106,7 +106,7 @@ export async function buildForPlayer({
     },
     legalComments: "none",
     // The app and the injected files must share one copy of the runtime, or the timers of the app never reach `setTimeout`.
-    alias: { ...alias, "freebox-js/runtime": findRuntimeFile("index") },
+    alias: { ...alias, "qml-modern-js/runtime": findRuntimeFile("index") },
     define: {
       // esbuild stops with an internal error when `define` has an object and `inject` has files. So the value is JSON text.
       HOST_DISPLAY_NAMES: JSON.stringify(JSON.stringify(createDisplayNames())),
@@ -143,8 +143,8 @@ export async function buildForPlayer({
     assumptions: { setPublicClassFields: true },
     sourceType: "module",
     plugins: [
-      createPlayerSyntaxPlugin(),
-      createPlayerIterationPlugin(),
+      createQmlSyntaxPlugin(),
+      createQmlIterationPlugin(),
       ["@babel/plugin-transform-spread", { loose: true }],
       "@babel/plugin-transform-destructuring",
       "@babel/plugin-transform-class-properties",
@@ -152,6 +152,8 @@ export async function buildForPlayer({
       "@babel/plugin-transform-arrow-functions",
       "@babel/plugin-transform-unicode-sets-regex",
       "@babel/plugin-transform-unicode-property-regex",
+      // In Qt 5.15, a RegExp with the `u` flag finds a match only at the start of its search.
+      "@babel/plugin-transform-unicode-regex",
       "@babel/plugin-transform-named-capturing-groups-regex",
       "@babel/plugin-transform-dotall-regex",
     ],

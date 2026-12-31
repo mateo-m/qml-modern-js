@@ -3,7 +3,7 @@ import { runInNewContext } from "node:vm";
 
 import { transformSync } from "@babel/core";
 
-import { createPlayerIterationPlugin } from "../src/iteration.ts";
+import { createQmlIterationPlugin } from "../src/iteration.ts";
 
 const host = await Bun.build({
   entrypoints: [`${import.meta.dirname}/../src/runtime/iteration.ts`],
@@ -26,7 +26,7 @@ function convertIteration(code: string) {
     configFile: false,
     cwd: import.meta.dirname,
     plugins: [
-      createPlayerIterationPlugin(),
+      createQmlIterationPlugin(),
       ["@babel/plugin-transform-spread", { loose: true }],
       "@babel/plugin-transform-destructuring",
       "@babel/plugin-transform-class-properties",

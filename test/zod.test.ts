@@ -7,7 +7,7 @@ import { build } from "esbuild";
 
 import { convertZodDefaults, convertZodObjects } from "../src/zod.ts";
 
-const folder = mkdtempSync(join(tmpdir(), "freebox-js-zod-"));
+const folder = mkdtempSync(join(tmpdir(), "qml-modern-js-zod-"));
 
 const CASES = `
 import * as z from "zod";

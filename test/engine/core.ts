@@ -4,8 +4,8 @@ import {
   readFilePart,
   readFileSize,
   sendRequest,
-} from "freebox-js/runtime";
-import type { SendXhr } from "freebox-js/runtime";
+} from "qml-modern-js/runtime";
+import type { SendXhr } from "qml-modern-js/runtime";
 
 import { checks } from "./checks.ts";
 

@@ -1,6 +1,6 @@
-import { buildForPlayer } from "freebox-js";
+import { buildForQml } from "qml-modern-js";
 
-await buildForPlayer({
+await buildForQml({
   entry: "core.ts",
   outfile: "app/core.mjs",
   zod: {},

@@ -27,10 +27,10 @@
     "noUnusedParameters": true,
     "exactOptionalPropertyTypes": true,
     "paths": {
-      "freebox-js": [
+      "qml-modern-js": [
         "./src/index.ts"
       ],
-      "freebox-js/runtime": [
+      "qml-modern-js/runtime": [
         "./src/runtime/index.ts"
       ]
     }

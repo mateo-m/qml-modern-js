@@ -1,6 +1,6 @@
-# freebox-js
+# qml-modern-js
 
-A compiler and a small runtime that let a FreeboxOS app use modern TypeScript. FreeboxOS runs its apps in the JavaScript engine of Qt 5.15, which knows about ES2016 and has several faults. With this package, the app can use npm packages, private fields, `async` code, `URL`, `Intl`, and Zod.
+A compiler and a small runtime that let a QML app use modern TypeScript. QML runs JavaScript in the engine of Qt 5.15, which knows about ES2016 and has several faults. With this package, the app can use npm packages, private fields, `async` code, `URL`, `Intl`, and Zod.
 
 The build gives one `.mjs` file that QML imports. [docs/engine.md](docs/engine.md) lists what the engine has, what the build converts, and what cannot work.
 
@@ -12,11 +12,11 @@ The build gives one `.mjs` file that QML imports. [docs/engine.md](docs/engine.m
 
 ## Install
 
-1. Download `freebox-js-0.1.0.tgz` from the release and commit it in your app, for example in `vendor/`.
+1. Download `qml-modern-js-0.1.0.tgz` from the release and commit it in your app, for example in `vendor/`.
 2. Add it to `package.json`:
 
 	```json
-	{ "devDependencies": { "freebox-js": "file:vendor/freebox-js-0.1.0.tgz" } }
+	{ "devDependencies": { "qml-modern-js": "file:vendor/qml-modern-js-0.1.0.tgz" } }
 	```
 
 3. Run `bun install`.
@@ -30,7 +30,7 @@ Two parts work together:
 - The **core** is TypeScript. It holds the logic and exports `createCore`.
 - The **QML side** draws the screen. It also gives the core its timers, because only a QML object can wait in Qt 5.15.
 
-The QML side starts the core in a `WorkerScript`, so the logic does not stop the screen. A `WorkerScript` opens only files. In developer mode, a Player opens the app from an HTTP address, so the same core then runs on the screen thread.
+The QML side starts the core in a `WorkerScript`, so the logic does not stop the screen. A `WorkerScript` opens only files. When the app itself opens from an HTTP address, the same core runs on the screen thread. This happens with an update from the web, or in the developer mode of a Freebox Player.
 
 ### The core
 
@@ -42,8 +42,8 @@ import {
   installHostLanguage,
   installHostTimers,
   sendRequest,
-} from "freebox-js/runtime";
-import type { SendXhr } from "freebox-js/runtime";
+} from "qml-modern-js/runtime";
+import type { SendXhr } from "qml-modern-js/runtime";
 import * as z from "zod";
 
 type HostMessage =
@@ -121,9 +121,9 @@ export const createCore = ({ language, post, sendXhr }: Host) => {
 `build.ts` writes `app/core.mjs`. Run it with `bun build.ts`.
 
 ```ts
-import { buildForPlayer } from "freebox-js";
+import { buildForQml } from "qml-modern-js";
 
-await buildForPlayer({
+await buildForQml({
   entry: "core.ts",
   outfile: "app/core.mjs",
   zod: {},
@@ -171,7 +171,7 @@ import QtQuick 2.15
 Item {
     id: core
 
-    // A WorkerScript opens only files. In developer mode, a Player opens the app from an HTTP address, so the code then runs on the screen thread.
+    // A WorkerScript opens only files. An app that opens from an HTTP address thus runs this code on the screen thread.
     property bool inWorker: /^(file|qrc):/.test(Qt.resolvedUrl("."))
     readonly property bool isReady: thread.status === Loader.Ready
     property var timers: ({})
@@ -290,7 +290,7 @@ On the screen thread, start the core before other QML code calls array methods. 
 
 ## Build API
 
-### `buildForPlayer(options)`
+### `buildForQml(options)`
 
 Bundles the app, writes the bundle to `outfile`, and returns its code as a string.
 
@@ -315,7 +315,7 @@ The function throws in these cases:
 ### Command line
 
 ```sh
-bun x freebox-js core.ts app/core.mjs --zod
+bun x qml-modern-js core.ts app/core.mjs --zod
 ```
 
 | Option | Effect |
@@ -327,7 +327,7 @@ For plugins, aliases, and defines, write a build script.
 
 ## Runtime API
 
-Import these functions from `freebox-js/runtime` in the core. The build adds the runtime to the bundle, and the app and the build share one copy.
+Import these functions from `qml-modern-js/runtime` in the core. The build adds the runtime to the bundle, and the app and the build share one copy.
 
 | Function | Effect |
 | --- | --- |
@@ -361,9 +361,9 @@ zod: { schemaFiles: /schemas\.ts$/ }
 ## Limits
 
 - No BigInt, no lookbehind, and no `fetch`. See [docs/engine.md](docs/engine.md).
-- A RegExp with the `u` flag finds a match only at the start of its search. See [docs/engine.md](docs/engine.md#regexp).
+- `new RegExp(text, "u")` finds a match only at the start of its search. A literal such as `/a/u` works. See [docs/engine.md](docs/engine.md#regexp).
 - `Intl` knows English only.
-- This package was never tested on a Freebox Player. The engine tests passed in Qt 5.15.2 on Windows. CI is set up to run them in the Qt 5.15 of Ubuntu. Some notes in the source and in `docs/engine.md` come from an app that was measured on a Player, and they say so.
+- This package was never tested on a Freebox Player, the device it was first written for. The engine tests passed in Qt 5.15.2 on Windows. CI is set up to run them in the Qt 5.15 of Ubuntu. Some notes in the source and in `docs/engine.md` come from an app that was measured on a Player, and they say so.
 
 ## Development
 

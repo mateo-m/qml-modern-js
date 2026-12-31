@@ -3,13 +3,13 @@ import { runInNewContext } from "node:vm";
 
 import { transformSync } from "@babel/core";
 
-import { createPlayerSyntaxPlugin } from "../src/syntax.ts";
+import { createQmlSyntaxPlugin } from "../src/syntax.ts";
 
 function convertSyntax(code: string) {
   const converted = transformSync(code, {
     babelrc: false,
     configFile: false,
-    plugins: [createPlayerSyntaxPlugin()],
+    plugins: [createQmlSyntaxPlugin()],
   });
 
   return converted?.code ?? "";
