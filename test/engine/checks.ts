@@ -130,6 +130,16 @@ export const checks: Readonly<Record<string, () => unknown>> = {
 
     return [box.value?.list?.[0] ?? "none", box.count, 2 ** 10];
   },
+  "RegExp with the u flag finds a match that is not at the start": () => [
+    /a/u.exec("ba")?.index,
+    "a b c".replace(/ /gu, "_"),
+    "L’Été, 2024".replace(/[^\p{L}\p{N}]+/gu, " "),
+    "one 👍 two".replace(/\p{Extended_Pictographic}/gu, "ok"),
+    "a👍b".match(/./gu)?.length,
+    "x É".search(/é/iu),
+    [..."a1b22".matchAll(/\d+/gu)].map(([digits]) => digits),
+    "a, b;c".split(/[,;]\s*/u),
+  ],
   "RegExp with named groups, dotAll, and Unicode classes": () => {
     const date = /(?<year>\d{4})-(?<month>\d{2})/.exec("in 2024-05");
 
