@@ -6,7 +6,7 @@ import manifest from "../package.json";
 
 const readText = (path: string) => readFileSync(join(import.meta.dirname, "..", path), "utf-8");
 
-const readme = readText("README.md");
+const page = readText(".wiki/Getting-started.md");
 
 const EXAMPLE_FILES = [
   "core.ts",
@@ -19,10 +19,10 @@ const EXAMPLE_FILES = [
   "app/qmldir",
 ];
 
-test.each(EXAMPLE_FILES)("the README shows example/%s as it is", (path) => {
-  expect(readme).toContain(`\n${readText(`example/${path}`).trimEnd()}\n\`\`\``);
+test.each(EXAMPLE_FILES)("the wiki shows example/%s as it is", (path) => {
+  expect(page).toContain(`\n${readText(`example/${path}`).trimEnd()}\n\`\`\``);
 });
 
-test("the README names the package file of this version", () => {
-  expect(readme).toContain(`file:vendor/${manifest.name}-${manifest.version}.tgz`);
+test("the wiki names the package file of this version", () => {
+  expect(page).toContain(`file:vendor/${manifest.name}-${manifest.version}.tgz`);
 });

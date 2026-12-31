@@ -2,27 +2,41 @@
   "pages": {
     "README": [
       "src/*",
-      "src/runtime/index.ts",
       "src/runtime/setup.ts",
-      "src/runtime/web.ts",
-      "src/runtime/zod.ts",
-      "example/**",
-      "package.json",
-      "tools/check-engine.ts",
-      ".github/workflows/release.yml"
+      "package.json"
     ],
     "Home": [
-      "README.md"
+      "src/index.ts"
+    ],
+    "Getting-started": [
+      "example/**",
+      "src/build.ts",
+      "package.json"
+    ],
+    "The-build": [
+      "src/*",
+      "src/runtime/zod.ts"
     ],
     "Runtime": [
       "src/runtime/index.ts",
       "src/runtime/setup.ts",
       "src/runtime/request.ts",
-      "src/runtime/text.ts"
+      "src/runtime/text.ts",
+      "src/runtime/web.ts"
     ],
     "JavaScript-engine": [
       "src/*",
       "src/runtime/*"
+    ],
+    "Limits": [
+      "src/*",
+      "src/runtime/*"
+    ],
+    "Development": [
+      "package.json",
+      "tools/check-engine.ts",
+      ".github/workflows/release.yml",
+      ".github/actions/check/action.yml"
     ]
   },
   "code": [

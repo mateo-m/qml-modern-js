@@ -18,10 +18,6 @@ runs:
       run: bun ci --ignore-scripts
     - shell: bash
       run: bun run typecheck
-    - shell: bash
-      run: bun run test
-    - shell: bash
-      run: bun run test:engine
     - id: lock
       shell: bash
       run: echo "wiki=$(jq -r .wiki wiki.lock.json)" >> "$GITHUB_OUTPUT"
@@ -30,6 +26,10 @@ runs:
         repository: ${{ github.repository }}.wiki
         ref: ${{ steps.lock.outputs.wiki }}
         path: .wiki
+    - shell: bash
+      run: bun run test
+    - shell: bash
+      run: bun run test:engine
     - shell: bash
       run: bun run wiki check
     - shell: bash
