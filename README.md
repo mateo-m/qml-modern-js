@@ -337,7 +337,7 @@ Import these functions from `qml-modern-js/runtime` in the core. The build adds 
 
 ## Zod
 
-With `zod`, the build changes the source of Zod, because Zod is slow in Qt 5.15 without these changes. The changes apply to Zod 4.4.0 to 4.4.3, and the tests run with 4.4.3. With another version, the build stops and names the part that changed.
+With `zod`, the build changes the source of Zod, because Zod is slow in Qt 5.15 without these changes. The changes apply to Zod 4.4.0 to 4.4.3, and the tests run with 4.4.3. Another version can have other code in these places. The build then stops and names the part that changed.
 
 The error messages of Zod are in English only, and `z.fromJSONSchema` is undefined. An app without Zod does not need to install it.
 
@@ -367,7 +367,7 @@ bun run test
 bun run test:engine
 ```
 
-`test:engine` packs the package, installs it in two temporary apps, builds them, and runs the bundles in Qt 5.15. It needs `qmltestrunner`:
+`test:engine` packs the package, installs it in two temporary apps, one with Zod and one without, and builds both. It then runs the bundles of the app with Zod in Qt 5.15. It needs `qmltestrunner`:
 
 - On Ubuntu, install the packages that `.github/actions/check/action.yml` lists.
 - With Qt in another place, set `QT5_BIN` to the folder of its tools.
