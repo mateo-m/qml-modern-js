@@ -1,48 +1,5 @@
 {
-  "pages": {
-    "README": [
-      "src/*",
-      "src/runtime/setup.ts",
-      "package.json"
-    ],
-    "Home": [
-      "src/index.ts"
-    ],
-    "Getting-started": [
-      "example/**",
-      "src/build.ts",
-      "package.json"
-    ],
-    "The-build": [
-      "src/*",
-      "src/runtime/zod.ts"
-    ],
-    "Runtime": [
-      "src/runtime/index.ts",
-      "src/runtime/setup.ts",
-      "src/runtime/request.ts",
-      "src/runtime/text.ts",
-      "src/runtime/web.ts"
-    ],
-    "JavaScript-engine": [
-      "src/*",
-      "src/runtime/*"
-    ],
-    "Limits": [
-      "src/*",
-      "src/runtime/*"
-    ],
-    "Development": [
-      "package.json",
-      "tools/check-engine.ts",
-      ".github/workflows/release.yml",
-      ".github/actions/check/action.yml"
-    ]
-  },
-  "code": [
-    "src/**"
-  ],
-  "surface": [
+  "api": [
     {
       "exports": "src/index.ts"
     },
@@ -54,17 +11,38 @@
         "bun",
         "src/cli.ts"
       ],
-      "title": "Command line"
+      "name": "qml-modern-js"
     }
   ],
-  "qml": {
+  "ignore": [
+    "test",
+    "example",
+    "tools",
+    "vendor",
+    "tsconfig.json",
+    "tsconfig.build.json",
+    "bunfig.toml",
+    "package.json#devDependencies"
+  ],
+  "internal": [],
+  "external": {
+    "PySide": [
+      "PySide6"
+    ],
+    "npm": [
+      "moo"
+    ],
+    "regular expressions": [
+      "$1"
+    ],
+    "Zod": [
+      "z.fromJSONSchema"
+    ]
+  },
+  "examples": {
     "header": "import QtQuick 2.15",
     "folders": {
       ".": "example/app"
     }
-  },
-  "facts": [
-    {"page": "Runtime", "says": "The default is 20 seconds", "file": "src/runtime/request.ts", "code": "ANSWER_LIMIT_MS = 20_000"},
-    {"page": "Runtime", "says": "does not answer in 5 seconds", "file": "src/runtime/request.ts", "code": "SIZE_LIMIT_MS = 5000"}
-  ]
+  }
 }
