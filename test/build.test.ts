@@ -1,7 +1,8 @@
 import { afterAll, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { buildForQml } from "../src/build.ts";
 
@@ -56,6 +57,27 @@ test(
   "the build accepts a group without a name",
   async () => {
     expect(await build(createFinder("(?:a)b"))).toContain("(?:a)b");
+  },
+  BUILD_LIMIT_MS,
+);
+
+// A package of the app can use the same copy of core-js-pure as this package.
+test(
+  "a clone changes nothing in core-js-pure, and it has the collections of the app",
+  async () => {
+    const source = dirname(fileURLToPath(import.meta.resolve("core-js-pure/package.json")));
+    const getPath = (name: string) => JSON.stringify(join(source, "stable", name));
+
+    await build(`
+      const before = structuredClone(new Map([["a", 1]]));
+      const keys = require(${getPath("object/keys")});
+      const clone = require(${getPath("structured-clone")});
+      export const read = () => [before instanceof Map, keys("ab"), clone({ a: 1 })];
+    `);
+
+    const { read } = await import(pathToFileURL(join(folder, "core.mjs")).href);
+
+    expect(read()).toEqual([true, ["0", "1"], { a: 1 }]);
   },
   BUILD_LIMIT_MS,
 );

@@ -7,9 +7,3 @@ declare const HOST_SCRIPTS: string;
 declare module "core-js-pure/stable/url" {
   export default URL;
 }
-
-declare module "core-js-pure/internals/path" {
-  const path: { Object?: object; structuredClone: typeof structuredClone };
-
-  export = path;
-}

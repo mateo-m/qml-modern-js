@@ -1,94 +1,115 @@
 import { types } from "@babel/core";
-import type { NodePath, PluginObj } from "@babel/core";
+import type { BabelFile, NodePath, PluginObj } from "@babel/core";
 
-const ITERATORS: ReadonlyMap<string, string> = new Map([
-  ["entries", "hostListEntries"],
-  ["keys", "hostListKeys"],
-  ["values", "hostListValues"],
-]);
+const createCall = (name: string, ...values: types.Expression[]) =>
+  types.callExpression(types.identifier(name), values);
 
-const COLLECTIONS: ReadonlyMap<string, string> = new Map([
-  ["Map", "hostCreateMap"],
-  ["Set", "hostCreateSet"],
-]);
-
-const createCall = (name: string, source: types.Expression) =>
-  types.callExpression(types.identifier(name), [source]);
-
-const isHostCall = (node: types.Node) =>
-  types.isCallExpression(node) &&
-  types.isIdentifier(node.callee) &&
-  node.callee.name.startsWith("hostList");
-
-function createListCall(source: types.Expression) {
-  if (types.isArrayExpression(source) || isHostCall(source)) return source;
-
-  if (
-    types.isCallExpression(source) &&
-    source.arguments.length === 0 &&
-    types.isMemberExpression(source.callee) &&
-    types.isIdentifier(source.callee.property) &&
-    !source.callee.computed
-  ) {
-    const name = ITERATORS.get(source.callee.property.name);
-
-    if (name !== undefined && types.isExpression(source.callee.object)) {
-      return createCall(name, source.callee.object);
-    }
-  }
-
-  return createCall("hostListItems", source);
-}
-
-function convertLoop(path: NodePath<types.ForOfStatement | types.ForInStatement>) {
-  const { left, right, body } = path.node;
-  const index = path.scope.generateUidIdentifier("index");
-  const items = path.scope.generateUidIdentifier("items");
-  const item = types.memberExpression(items, index, true);
-  const [declared] = types.isVariableDeclaration(left) ? left.declarations : [];
-  const list = types.isForInStatement(path.node) ? createCall("hostListNames", right) : createListCall(right);
-  const isOpen = types.isForOfStatement(path.node) && types.isCallExpression(list);
-  let first: types.Statement = types.emptyStatement();
-
-  if (!types.isVariableDeclaration(left)) {
-    first = types.expressionStatement(types.assignmentExpression("=", left, item));
-  } else if (declared !== undefined) {
-    first = types.variableDeclaration(left.kind, [types.variableDeclarator(declared.id, item)]);
-  }
-
-  if (isOpen) list.arguments.push(types.booleanLiteral(true));
-
-  path.replaceWith(
-    types.forStatement(
-      types.variableDeclaration("var", [
-        types.variableDeclarator(index, types.numericLiteral(0)),
-        types.variableDeclarator(items, list),
-      ]),
-      types.binaryExpression("<", index, types.memberExpression(items, types.identifier("length"))),
-      types.assignmentExpression("+=", index, types.numericLiteral(1)),
-      types.blockStatement([first, body]),
-    ),
+const createNames = (...names: (readonly [types.Identifier, types.Expression])[]) =>
+  types.variableDeclaration(
+    "var",
+    names.map(([name, value]) => types.variableDeclarator(name, value)),
   );
 
-  if (!isOpen) return;
+/** The statement that gives the next item its name, as the head of the loop does. */
+function createItem({ left }: types.ForXStatement, item: types.Expression) {
+  if (!types.isVariableDeclaration(left)) {
+    return types.expressionStatement(types.assignmentExpression("=", left, item));
+  }
 
-  let loop: NodePath = path;
+  const [declared] = left.declarations;
 
-  // `continue` can name a loop only when the label is directly before it.
-  while (loop.parentPath?.isLabeledStatement()) loop = loop.parentPath;
+  if (declared === undefined) throw new Error("The head of a loop declares a name.");
 
-  const { node } = loop;
+  return types.variableDeclaration(left.kind, [types.variableDeclarator(declared.id, item)]);
+}
 
-  if (!types.isStatement(node)) return;
+function createIndexLoop(
+  loop: types.ForXStatement,
+  items: types.Identifier,
+  index: types.Identifier,
+  first: readonly types.Statement[] = [],
+) {
+  const item = types.memberExpression(items, index, true);
 
-  const close = types.callExpression(types.identifier("hostCloseItems"), [items]);
+  return types.forStatement(
+    createNames([index, types.numericLiteral(0)]),
+    types.binaryExpression("<", index, types.memberExpression(items, types.identifier("length"))),
+    types.assignmentExpression("+=", index, types.numericLiteral(1)),
+    types.blockStatement([...first, createItem(loop, item), loop.body]),
+  );
+}
 
-  loop.replaceWith(
-    types.tryStatement(
-      types.blockStatement([node]),
-      null,
-      types.blockStatement([types.expressionStatement(close)]),
-    ),
+/** The statement to replace for a loop with its labels, and a function that gives the labels to a new loop. `continue` can name a loop only when the label is directly before it. */
+function readLabels(path: NodePath<types.ForXStatement>) {
+  const labels: types.Identifier[] = [];
+  let outer: NodePath = path;
+
+  while (outer.parentPath?.isLabeledStatement()) {
+    outer = outer.parentPath;
+    if (outer.isLabeledStatement()) labels.push(outer.node.label);
+  }
+
+  const addLabels = (loop: types.Statement) =>
+    labels.reduce(
+      (body, label) => types.labeledStatement(types.cloneNode(label), body),
+      loop,
+    );
+
+  return { outer, addLabels };
+}
+
+function hasLoop(body: types.Node) {
+  let isFound = false;
+
+  types.traverseFast(body, (node) => {
+    if (types.isForOfStatement(node)) isFound = true;
+  });
+
+  return isFound;
+}
+
+// The loop of the engine is right, but slow. So an array gets a copy of the loop with an index. Only the innermost loops get one, or the code would double at each level.
+function convertForOf(path: NodePath<types.ForOfStatement>, done: WeakSet<types.Node>) {
+  const { node } = path;
+
+  if (done.has(node) || hasLoop(node.body)) return;
+
+  const items = path.scope.generateUidIdentifier("items");
+  const index = path.scope.generateUidIdentifier("index");
+  const byIndex = createIndexLoop(types.cloneNode(node), items, index);
+  const byIterator = types.forOfStatement(node.left, items, node.body);
+
+  const { outer, addLabels } = readLabels(path);
+
+  // Babel visits the new loop too.
+  done.add(byIterator);
+  outer.replaceWith(
+    types.blockStatement([
+      createNames([items, createCall("hostOpenItems", node.right)]),
+      types.ifStatement(createCall("hostIsList", items), addLabels(byIndex), addLabels(byIterator)),
+    ]),
+  );
+}
+
+function convertForIn(path: NodePath<types.ForInStatement>) {
+  const { node } = path;
+  const source = path.scope.generateUidIdentifier("source");
+  const names = path.scope.generateUidIdentifier("names");
+  const index = path.scope.generateUidIdentifier("index");
+  const name = types.memberExpression(names, index, true);
+
+  const skip = types.ifStatement(
+    types.unaryExpression("!", createCall("hostHasName", source, name)),
+    types.continueStatement(),
+  );
+
+  const { outer, addLabels } = readLabels(path);
+
+  outer.replaceWith(
+    types.blockStatement([
+      createNames([source, node.right], [names, createCall("hostListNames", source)]),
+      addLabels(createIndexLoop(node, names, index, [skip])),
+    ]),
   );
 }
 
@@ -179,50 +200,35 @@ function showSuperSpread(program: NodePath<types.Program>) {
   });
 }
 
-/** Convert each `for...of`, `for...in`, spread, and array pattern to an index loop, which is much faster in Qt 5.15. */
+/** Convert loops, spreads, and array patterns to forms that are much faster in Qt 5.15 for an array. */
 export function createQmlIterationPlugin() {
   const plugin: PluginObj = {
+    pre(file: BabelFile & { set: (key: string, value: unknown) => void }) {
+      // The functions that Babel adds for an array pattern read each array by its index, also one with its own iterator.
+      file.set("helperGenerator", (name: string) =>
+        name === "slicedToArray" || name === "toArray" ? types.identifier("hostReadItems") : undefined,
+      );
+    },
     visitor: {
       Program: {
         enter(program) {
+          const done = new WeakSet<types.Node>();
+
           program.traverse({
             Function: { exit: convertParameters },
+            ForOfStatement: { exit: (path) => convertForOf(path, done) },
+            ForInStatement: { exit: convertForIn },
             SpreadElement(path) {
-              if (path.parentPath.isObjectExpression()) return;
-              path.node.argument = createListCall(path.node.argument);
-            },
-            CallExpression(path) {
-              const [source] = path.node.arguments;
-
-              if (
-                types.matchesPattern(path.node.callee, "Array.from") &&
-                types.isExpression(source)
-              ) {
-                path.node.arguments[0] = types.isCallExpression(source)
-                  ? createListCall(source)
-                  : source;
+              if (!path.parentPath.isObjectExpression()) {
+                path.node.argument = createCall("hostReadItems", path.node.argument);
               }
             },
-            NewExpression(path) {
-              const { callee, arguments: values } = path.node;
-              const [source] = values;
-
-              if (!types.isIdentifier(callee) || !types.isExpression(source)) return;
-
-              const name = COLLECTIONS.get(callee.name);
-
-              if (name === undefined || path.scope.hasBinding(callee.name, true)) return;
-              path.replaceWith(
-                createCall(name, types.isCallExpression(source) ? createListCall(source) : source),
-              );
-            },
           });
+          program.scope.crawl();
         },
         exit: showSuperSpread,
       },
       CallExpression: hideSuperSpread,
-      ForOfStatement: convertLoop,
-      ForInStatement: convertLoop,
     },
   };
 

@@ -1,5 +1,6 @@
+import { hostStructuredClone } from "./clone.ts";
+import { decodeBase64, encodeBase64, hostText } from "./encoding.ts";
 import { HostIntl } from "./intl.ts";
-import { HostTextDecoder, HostTextEncoder } from "./text-encoding.ts";
 import { HostUrl, HostUrlSearchParams } from "./url.ts";
 import {
   HostBlob,
@@ -227,40 +228,12 @@ const hostGlobal = Object.create(
     Set,
     WeakMap,
     WeakSet,
+    Proxy,
   }),
 );
 
 // Qt 5.15 has no BigInt, and some packages call `BigInt()` when they load. This function gives a plain number, so a value above 2^53 is wrong. Code that needs real BigInt arithmetic, such as Ed25519, gives wrong results here.
 const HostBigInt = (value: string | number | boolean) => Number(value);
-
-// The package makes an `Error` when it loads, so it loads at the first use, after this file.
-const loadBase64 = (): typeof import("base-64") => require("base-64");
-
-const decodeBase64 = (text: string) => loadBase64().decode(text);
-
-const encodeBase64 = (text: string) => loadBase64().encode(text);
-
-// The `Object.keys` of QML calls each getter of the object, and then the clone reads it a second time. In Qt 5.15.2, `propertyIsEnumerable` stops the app on some proxies.
-const listKeys = (source: object) =>
-  Object.getOwnPropertyNames(source).filter(
-    (name) => Reflect.getOwnPropertyDescriptor(source, name)?.enumerable,
-  );
-
-let cloneValue: typeof structuredClone | undefined;
-
-// The package reads `globalThis` when it loads, so it loads at the first call, after this file. Its `stable` file would also bring other `Map` and `Set` classes than the ones of the app. It takes a function from `path` before it takes the one of the engine.
-function hostStructuredClone<Value>(value: Value): Value {
-  if (cloneValue === undefined) {
-    const path: typeof import("core-js-pure/internals/path") = require("core-js-pure/internals/path");
-
-    path.Object = { ...path.Object, keys: listKeys };
-    require("core-js-pure/modules/web.dom-exception.constructor");
-    require("core-js-pure/modules/web.structured-clone");
-    cloneValue = path.structuredClone;
-  }
-
-  return cloneValue(value);
-}
 
 const NativeError = Error;
 
@@ -298,11 +271,10 @@ export {
   HostIntl as Intl,
   HostRequest as Request,
   HostResponse as Response,
-  HostTextDecoder as TextDecoder,
-  HostTextEncoder as TextEncoder,
   hostCrypto as crypto,
   hostGlobal as globalThis,
   hostPerformance as performance,
+  hostText,
   hostStructuredClone as structuredClone,
   startInterval as setInterval,
   startTimeout as setTimeout,

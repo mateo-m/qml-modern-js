@@ -1,77 +1,87 @@
-import { KeyMark } from "./marks.ts";
+import { fillMap, fillSet } from "./iteration.ts";
+import { createMark, findMark, isObject } from "./marks.ts";
 
-type WeakEntry<Key extends object, Value> = KeyMark<Key, Value | undefined>;
+type Entry = { readonly value: unknown };
 
-const isWeakKey = (key: unknown) =>
-  (typeof key === "object" && key !== null) || typeof key === "function";
+let lastMap = 0;
 
 // The WeakMap of Qt 5.15 stops the app with SIGBUS when it reads a key that is no longer in memory. This class keeps the value on the key itself. It cannot have private fields, because esbuild turns a private field into a WeakMap in the step that adds this file.
-class HostWeakMap<Key extends object, Value> {
-  readonly slot = Symbol("WeakMap");
-  readonly closedKeys = new Map<Key, WeakEntry<Key, Value>>();
+class HostWeakMap {
+  readonly slot: string;
+  /** The entries of the keys that cannot hold a value. */
+  readonly closedEntries = new Map<object, Entry>();
 
-  constructor(entries?: Iterable<readonly [Key, Value]> | null) {
-    for (const [key, value] of entries ?? []) this.set(key, value);
+  get [Symbol.toStringTag]() {
+    return "WeakMap";
   }
 
-  findEntry(key: Key) {
-    if (!isWeakKey(key)) return undefined;
-
-    const entry: WeakEntry<Key, Value> | undefined = Reflect.get<object, symbol>(key, this.slot);
-
-    // The entry can be inherited from the prototype of the key.
-    return entry?.key === key ? entry : this.closedKeys.get(key);
+  constructor(entries?: Iterable<readonly [object, unknown]> | null) {
+    lastMap += 1;
+    this.slot = `map${lastMap}`;
+    fillMap(this, entries);
   }
 
-  get(key: Key) {
+  findEntry(key: unknown) {
+    if (!isObject(key)) return undefined;
+
+    const mark = findMark(key);
+
+    return mark === undefined ? this.closedEntries.get(key) : mark.entries[this.slot];
+  }
+
+  get(key: unknown) {
     return this.findEntry(key)?.value;
   }
 
-  has(key: Key) {
-    return this.findEntry(key)?.isPresent === true;
+  has(key: unknown) {
+    return this.findEntry(key) !== undefined;
   }
 
-  set(key: Key, value: Value) {
-    if (!isWeakKey(key)) throw new TypeError("Invalid value used as weak map key");
+  set(key: unknown, value: unknown) {
+    if (!isObject(key)) throw new TypeError("Invalid value used as weak map key");
 
-    const entry = this.findEntry(key);
+    const mark = findMark(key) ?? createMark(key);
 
-    if (entry) Object.assign(entry, { value, isPresent: true });
-    else if (Object.isExtensible(key))
-      Reflect.defineProperty(key, this.slot, { value: new KeyMark(key, value) });
-    else this.closedKeys.set(key, new KeyMark(key, value));
+    if (mark === undefined) this.closedEntries.set(key, { value });
+    else mark.entries[this.slot] = { value };
 
     return this;
   }
 
-  delete(key: Key) {
-    const entry = this.findEntry(key);
+  delete(key: unknown) {
+    if (!isObject(key) || !this.has(key)) return false;
 
-    if (!entry?.isPresent) return false;
-    Object.assign(entry, { value: undefined, isPresent: false });
+    const mark = findMark(key);
+
+    if (mark === undefined) this.closedEntries.delete(key);
+    else mark.entries[this.slot] = undefined;
 
     return true;
   }
 }
 
-class HostWeakSet<Key extends object> {
-  readonly keys = new HostWeakMap<Key, true>();
+class HostWeakSet {
+  readonly keys = new HostWeakMap();
 
-  constructor(keys?: Iterable<Key> | null) {
-    for (const key of keys ?? []) this.add(key);
+  get [Symbol.toStringTag]() {
+    return "WeakSet";
   }
 
-  add(key: Key) {
+  constructor(keys?: Iterable<object> | null) {
+    fillSet(this, keys);
+  }
+
+  add(key: unknown) {
     this.keys.set(key, true);
 
     return this;
   }
 
-  has(key: Key) {
+  has(key: unknown) {
     return this.keys.has(key);
   }
 
-  delete(key: Key) {
+  delete(key: unknown) {
     return this.keys.delete(key);
   }
 }

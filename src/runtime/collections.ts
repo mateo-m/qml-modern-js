@@ -1,4 +1,5 @@
-import { KeyMark } from "./marks.ts";
+import { fillMap, fillSet } from "./iteration.ts";
+import { createMark, findMark, isObject } from "./marks.ts";
 
 type Cell = { readonly key: unknown; value: unknown; isPresent: boolean };
 
@@ -6,11 +7,7 @@ type Block = { readonly cells: Cell[]; next: { block: Block; start: number } | u
 
 type Index = Record<PropertyKey, Cell | undefined>;
 
-const TAG = Symbol("tag");
-
 const DEAD_CELLS_LIMIT = 32;
-
-let lastTag = 0;
 
 function createIndex() {
   const index: Index = Object.create(null);
@@ -24,25 +21,11 @@ function createBlock() {
   return block;
 }
 
-const isObjectKey = (key: unknown): key is { [TAG]?: KeyMark<object, string> } =>
-  (typeof key === "object" && key !== null) || typeof key === "function";
+const findSlot = (key: unknown) => {
+  if (isObject(key)) return findMark(key)?.slot;
 
-// A tag is a string and not a symbol. When Qt 5.15 frees a symbol, its count of the memory in use becomes wrong, and it can then run the garbage collector at each new object.
-function createSlot(key: unknown) {
-  if (!isObjectKey(key)) return undefined;
-  lastTag += 1;
-  const slot = `object${lastTag}`;
-
-  return Reflect.defineProperty(key, TAG, { value: new KeyMark(key, slot) }) ? slot : undefined;
-}
-
-// A tag can be inherited from the prototype of the key. A key that cannot hold a tag, such as a frozen object, has no slot.
-function findSlot(key: unknown) {
-  if (!isObjectKey(key)) return typeof key === "symbol" ? key : `value${String(key)}`;
-  const tag = key[TAG];
-
-  return tag?.key === key ? tag.value : undefined;
-}
+  return typeof key === "symbol" ? key : `value${String(key)}`;
+};
 
 class HostCollection {
   size = 0;
@@ -76,7 +59,7 @@ class HostCollection {
       return;
     }
 
-    const slot = findSlot(key) ?? createSlot(key);
+    const slot = findSlot(key) ?? (isObject(key) ? createMark(key)?.slot : undefined);
 
     if (slot === undefined) (this.closedIndex ??= new Map()).set(key, cell);
     else (this.slotIndex ??= createIndex())[slot] = cell;
@@ -217,7 +200,7 @@ class HostMap extends HostCollection {
   constructor(entries?: Iterable<readonly [unknown, unknown]> | null) {
     super();
 
-    for (const [key, value] of entries ?? []) this.set(key, value);
+    fillMap(this, entries);
   }
 
   get(key: unknown) {
@@ -262,7 +245,7 @@ class HostSet extends HostCollection {
   constructor(values?: Iterable<unknown> | null) {
     super();
 
-    for (const value of values ?? []) this.add(value);
+    fillSet(this, values);
   }
 
   add(value: unknown) {

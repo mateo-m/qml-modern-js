@@ -44,16 +44,39 @@ function runConverted(code: string) {
   return answer;
 }
 
-test("no loop, spread, or array pattern keeps an iterator", () => {
-  const code = convertIteration(`
-    function read(list, [first], { rest: [second] }) {
-      for (const [key, value] of list.entries()) list.push(...key, value);
-      for (const name in list) console.info(name);
-      return [...list, first, second, new Set(list), new Map([...list])];
-    }
-  `);
+test("a list needs no iterator in a loop, a spread, or an array pattern", () => {
+  const code = `
+    const read = (list, [first], { rest: [second] }) => {
+      let sum = 0;
+      for (const value of list) sum += value;
+      for (const name in { a: 1 }) sum += name.length;
+      return [...list, first, second, sum, Math.max(...list)];
+    };
+  `;
 
-  expect(code).not.toMatch(/\bof\b (?!undefined)|\.\.\.|\bin list\b|new (?:Map|Set)\(\w/);
+  expect(
+    runConverted(`
+      ${code}
+      const { iterator } = Symbol;
+      const stepper = Object.getPrototypeOf([][iterator]());
+      const { next } = stepper;
+      let steps = 0;
+      const answer = read([1, 2], [3], { rest: [4] });
+      stepper.next = function () { steps += 1; return next.call(this); };
+      const other = read([1, 2], [3], { rest: [4] });
+      stepper.next = next;
+      return [answer, other, steps > 0];
+    `),
+  ).toBe("[[1,2,3,4,4,2],[1,2,3,4,4,2],true]");
+  expect(convertIteration(code)).not.toMatch(/\.\.\.|\bin\b|\[first\]/);
+});
+
+test("nested loops do not double the code at each level", () => {
+  const nest = (depth: number): string =>
+    depth === 0 ? "sum += 1;" : `for (const item${depth} of list) { ${nest(depth - 1)} }`;
+  const size = convertIteration(nest(2)).length;
+
+  expect(convertIteration(nest(8)).length).toBeLessThan(size * 3);
 });
 
 test("a loop gives the same items for each source", () => {

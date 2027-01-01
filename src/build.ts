@@ -93,6 +93,8 @@ export async function buildForQml({
       HOST_SCRIPTS: JSON.stringify(createScripts()),
       fetch: "undefined",
       process: "undefined",
+      TextDecoder: "hostText.TextDecoder",
+      TextEncoder: "hostText.TextEncoder",
       "process.env.NODE_ENV": '"production"',
       ...define,
     },

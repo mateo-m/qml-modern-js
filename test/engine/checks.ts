@@ -1,6 +1,10 @@
 import { createLazy } from "qml-modern-js/runtime";
 import * as z from "zod";
 
+import { cloneChecks } from "./clone.ts";
+import { iterationChecks } from "./iteration.ts";
+import { attempt } from "./random.ts";
+import { reflectionChecks } from "./reflection.ts";
 import { color } from "./weak-map-basic-detection.js";
 import { zodChecks } from "./zod.ts";
 
@@ -73,6 +77,61 @@ class Point {
   }
 }
 
+const makeValue = (value: number) => value;
+
+class Store {
+  kept = 0;
+  readonly reads: string[] = [];
+
+  get item() {
+    this.reads.push("get");
+
+    return 9;
+  }
+
+  set item(value: number) {
+    this.reads.push(`set ${value}`);
+    this.kept = value;
+  }
+}
+
+/** Each method gives the value of an assignment to a property of the class that it extends. */
+class ChildStore extends Store {
+  writeCall() {
+    return (super.item = makeValue(42));
+  }
+
+  writeKey(readKey: () => "item") {
+    return (super[readKey()] = makeValue(43));
+  }
+
+  writeVariable() {
+    const value = (super.item = 44);
+
+    return value;
+  }
+
+  writeSum() {
+    return (super.item += makeValue(1));
+  }
+
+  writeStep() {
+    return [++super.item, super.item--];
+  }
+}
+
+class NamedEncoder extends TextEncoder {
+  countBytes(text: string) {
+    return this.encode(text).length;
+  }
+}
+
+class NamedDecoder extends TextDecoder {
+  readFirst(bytes: Uint8Array) {
+    return this.decode(bytes).charAt(0);
+  }
+}
+
 function readError(run: () => unknown) {
   try {
     return run();
@@ -102,6 +161,9 @@ const BYTES = [0x61, 0xc3, 0xa9, 0xe2, 0x82, 0xac, 0xf0, 0x9f, 0x98, 0x80, 0xff,
 
 /** Each check gives a value that JSON can hold. The value in Qt must be the value in Bun. */
 export const checks: Readonly<Record<string, () => unknown>> = {
+  ...reflectionChecks,
+  ...cloneChecks,
+  ...iterationChecks,
   "private fields, methods, and accessors": () => {
     const counter = new NamedCounter(4);
     const { read } = counter;
@@ -226,12 +288,61 @@ export const checks: Readonly<Record<string, () => unknown>> = {
     new Intl.ListFormat("en", { type: "unit" }).format(["a", "b"]),
     new Intl.ListFormat("en").format(["a", "b", "c"]),
   ],
+  "options that Intl.ListFormat does not know": () =>
+    [{ style: "tiny" }, { type: "and" }, { localeMatcher: "any" }, { style: "" }, { type: undefined }].map(
+      (options) =>
+        attempt(() => new Intl.ListFormat("en", options as Intl.ListFormatOptions).format(["a", "b"])),
+    ),
   "text and bytes": () => [
     [...new TextEncoder().encode("aé€😀")],
     new TextDecoder().decode(new Uint8Array(BYTES)),
     btoa("abc"),
     atob("YWJj"),
   ],
+  "the classes for text are the real ones": () => {
+    const encoder = new NamedEncoder();
+    const decoder = new NamedDecoder("utf-16le", { fatal: true });
+
+    return [
+      encoder.countBytes("abc"),
+      encoder instanceof TextEncoder,
+      decoder.readFirst(new Uint8Array([104, 0])),
+      [decoder.encoding, decoder.fatal],
+      [typeof TextEncoder.prototype.encode, typeof TextDecoder.prototype.decode],
+      TextEncoder.prototype.encode.call(new TextEncoder(), "a").length,
+      new TextEncoder().constructor === TextEncoder,
+    ];
+  },
+  "a call for base64 without a value, and with a symbol": () => {
+    const callers = [btoa, atob] as unknown as readonly ((...values: unknown[]) => unknown)[];
+
+    return callers.map((call) => [
+      attempt(() => call()),
+      attempt(() => call(Symbol("x"))),
+      attempt(() => call(null)),
+    ]);
+  },
+  "the value of an assignment to `super`": () => {
+    const keys: string[] = [];
+    const store = new ChildStore();
+
+    const readKey = () => {
+      keys.push("key");
+
+      return "item" as const;
+    };
+
+    return [
+      store.writeCall(),
+      store.writeKey(readKey),
+      store.writeVariable(),
+      store.writeSum(),
+      store.writeStep(),
+      store.kept,
+      keys,
+      store.reads,
+    ];
+  },
   "text from the codes in a typed array": () =>
     String.fromCharCode.apply(null, new Uint8Array([72, 105]) as unknown as number[]),
   "base64 as the platform reads it": () =>
