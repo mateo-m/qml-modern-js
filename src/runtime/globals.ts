@@ -16,11 +16,16 @@ type AbortEvent = {
   readonly type: "abort";
   readonly target: HostAbortSignal;
   readonly currentTarget: HostAbortSignal;
+  readonly preventDefault: () => void;
+  readonly stopPropagation: () => void;
+  readonly stopImmediatePropagation: () => void;
 };
 
 type AbortHandler = (this: HostAbortSignal, event: AbortEvent) => void;
 
 type AbortListener = AbortHandler | { readonly handleEvent: (event: AbortEvent) => void };
+
+type ListenerOptions = { readonly once?: boolean; readonly signal?: HostAbortSignal };
 
 type AbortReason = Error;
 
@@ -28,7 +33,10 @@ class HostAbortSignal {
   aborted = false;
   reason: AbortReason | undefined = undefined;
   #onabort: AbortHandler | null = null;
-  readonly #listeners = new Set<AbortListener>();
+  /** Each listener with its own object, so one that the app removes and adds again in the middle of an event does not run in it. */
+  readonly #listeners = new Map<AbortListener, object>();
+  /** As on the web, a listener with this signal in its options goes away before the listeners of this signal run. */
+  readonly #removals: (() => void)[] = [];
   readonly #runOnabort: AbortHandler = (event) => this.#onabort?.call(this, event);
 
   static abort(reason?: AbortReason) {
@@ -73,12 +81,31 @@ class HostAbortSignal {
   set onabort(handler: AbortHandler | null) {
     this.#onabort = handler;
 
-    if (handler) this.#listeners.add(this.#runOnabort);
+    if (handler) this.#add(this.#runOnabort);
     else this.#listeners.delete(this.#runOnabort);
   }
 
-  addEventListener(type: string, listener: AbortListener) {
-    if (type === "abort") this.#listeners.add(listener);
+  #add(listener: AbortListener) {
+    const entry = {};
+
+    if (!this.#listeners.has(listener)) this.#listeners.set(listener, entry);
+
+    return entry;
+  }
+
+  // The signal aborts one time only, so `once` changes nothing.
+  addEventListener(type: string, listener: AbortListener, options?: ListenerOptions | boolean) {
+    const signal = typeof options === "object" ? options.signal : undefined;
+
+    if (type !== "abort" || signal?.aborted) return;
+
+    const entry = this.#add(listener);
+
+    if (signal) {
+      signal.#removals.push(() => {
+        if (this.#listeners.get(listener) === entry) this.#listeners.delete(listener);
+      });
+    }
   }
 
   removeEventListener(type: string, listener: AbortListener) {
@@ -94,11 +121,23 @@ class HostAbortSignal {
 
     this.aborted = true;
     this.reason = reason === undefined ? createAbortError("AbortError") : reason;
-    const event: AbortEvent = { type: "abort", target: this, currentTarget: this };
+    let isStopped = false;
+    const event: AbortEvent = {
+      type: "abort",
+      target: this,
+      currentTarget: this,
+      preventDefault: () => {},
+      stopPropagation: () => {},
+      stopImmediatePropagation: () => {
+        isStopped = true;
+      },
+    };
 
-    for (const listener of [...this.#listeners]) {
+    for (const remove of this.#removals.splice(0)) remove();
+    for (const [listener, entry] of [...this.#listeners]) {
+      if (isStopped) break;
       // A listener can remove a later one.
-      if (!this.#listeners.has(listener)) continue;
+      if (this.#listeners.get(listener) !== entry) continue;
 
       // As on the web, an error in one listener stops neither the others nor the code that aborts.
       try {

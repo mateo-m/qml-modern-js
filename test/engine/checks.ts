@@ -359,6 +359,36 @@ export const checks: Readonly<Record<string, () => unknown>> = {
 
     return seen;
   },
+  "a listener can stop the others, and can leave with another AbortSignal": () => {
+    const seen: string[] = [];
+
+    for (const isStopped of [false, true]) {
+      const controller = new AbortController();
+      const other = new AbortController();
+      const { signal } = controller;
+      const again = () => seen.push("again");
+      const kept = () => seen.push("kept");
+
+      signal.addEventListener("abort", () => seen.push("gone"), { signal: other.signal });
+      signal.addEventListener("abort", () => seen.push("own"), { signal });
+      signal.addEventListener("abort", kept, { signal: other.signal });
+      signal.removeEventListener("abort", kept);
+      signal.addEventListener("abort", kept, { once: true });
+      other.abort();
+      signal.addEventListener("abort", () => seen.push("late"), { signal: other.signal });
+      signal.addEventListener("abort", (event) => {
+        seen.push("first");
+        signal.removeEventListener("abort", again);
+        signal.addEventListener("abort", again);
+        if (isStopped) event.stopImmediatePropagation();
+      });
+      signal.addEventListener("abort", again);
+      signal.addEventListener("abort", () => seen.push("last"));
+      controller.abort();
+    }
+
+    return seen;
+  },
   "the name of an AbortSignal": () => String(new AbortController().signal),
   "a timer that stops": async () => {
     let runs = 0;
