@@ -238,6 +238,21 @@ export const checks: Readonly<Record<string, () => unknown>> = {
 
     return [signal.aborted, seen];
   },
+  "the event of an AbortSignal, also after an error in a listener": () => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const seen: unknown[] = [];
+
+    signal.addEventListener("abort", () => {
+      throw new Error("This error is a part of the test");
+    });
+    signal.addEventListener("abort", function (this: AbortSignal, event) {
+      seen.push(this === signal, event.currentTarget === signal, (event.target as AbortSignal).reason.name);
+    });
+    controller.abort();
+
+    return seen;
+  },
   "structuredClone and globalThis": () => {
     const list = { items: [1] };
     const copy = structuredClone(list);

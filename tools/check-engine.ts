@@ -94,6 +94,9 @@ try {
 
   const values: Record<string, unknown> = {};
 
+  // One check throws in a listener of an AbortSignal on purpose, and Bun ends the program for that.
+  process.once("uncaughtException", () => undefined);
+
   for (const [name, check] of Object.entries(checks)) values[name] = await check();
 
   const expected = {

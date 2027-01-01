@@ -12,7 +12,13 @@ import {
 } from "./web.ts";
 import { startInterval, startTimeout, stopTimeout } from "./setup.ts";
 
-type AbortListener = (event: { readonly type: "abort" }) => void;
+type AbortEvent = {
+  readonly type: "abort";
+  readonly target: HostAbortSignal;
+  readonly currentTarget: HostAbortSignal;
+};
+
+type AbortListener = (this: HostAbortSignal, event: AbortEvent) => void;
 
 type AbortReason = Error;
 
@@ -73,11 +79,18 @@ class HostAbortSignal {
 
     this.aborted = true;
     this.reason = reason === undefined ? createAbortError("AbortError") : reason;
-    const event = { type: "abort" } as const;
-    this.onabort?.(event);
-
-    for (const listener of [...this.#listeners]) listener(event);
+    const event: AbortEvent = { type: "abort", target: this, currentTarget: this };
+    const listeners = [...(this.onabort ? [this.onabort] : []), ...this.#listeners];
     this.#listeners.clear();
+
+    for (const listener of listeners) {
+      // As on the web, an error in one listener stops neither the others nor the code that aborts.
+      try {
+        listener.call(this, event);
+      } catch (error) {
+        console.error(error);
+      }
+    }
   }
 }
 
