@@ -1,5 +1,5 @@
 {
- "wiki": "915ca2433cbc1256eedff5ddf6ff1137be131fd1",
+ "wiki": "ac44e2a55482622b292d6de7d2f988e1a9bc79c8",
  "files": {
   ".github/actions/check/action.yml": "d89ae93692be",
   ".github/workflows/ci.yml": "ee80cf35a883",
@@ -8,7 +8,7 @@
   "LICENSE": "",
   "package.json": "d1bad7bde3d0",
   "src/build.ts": "d24026394f9b",
-  "src/cli.ts": "a05f02f7f47d",
+  "src/cli.ts": "8f44c29e4c27",
   "src/declarations.ts": "02ec82fbfa83",
   "src/display-names.ts": "8517b5bc0fc7",
   "src/index.ts": "c0162b5d15be",
@@ -289,7 +289,7 @@
    }
   },
   "JavaScript-engine#methods-and-globals-that-the-build-adds": {
-   "text": "8bee61c63c9e",
+   "text": "1993f53ada55",
    "code": {
     "src/display-names.ts#LANGUAGE_CODES": "94710d0eac47",
     "src/display-names.ts#LETTERS": "bbfbc268b180",
@@ -329,23 +329,28 @@
     "src/runtime/globals.ts#HostAbortController": "c0efaf694a58",
     "src/runtime/globals.ts#HostAbortController.abort": "5a315a6ea03e",
     "src/runtime/globals.ts#HostAbortController.signal": "c289d36240ee",
-    "src/runtime/globals.ts#HostAbortSignal": "2e3b9291bdc6",
+    "src/runtime/globals.ts#HostAbortSignal": "565c9bae33f3",
     "src/runtime/globals.ts#HostAbortSignal.#captureListeners": "ff6aa5f1586d",
+    "src/runtime/globals.ts#HostAbortSignal.#dependents": "cd51b91464d7",
     "src/runtime/globals.ts#HostAbortSignal.#getListeners": "79a7163e8e62",
     "src/runtime/globals.ts#HostAbortSignal.#listeners": "32e64066f926",
     "src/runtime/globals.ts#HostAbortSignal.#onabort": "be356d192073",
     "src/runtime/globals.ts#HostAbortSignal.#removals": "8b70a6db849e",
     "src/runtime/globals.ts#HostAbortSignal.#runOnabort": "7182aa9b8fdf",
+    "src/runtime/globals.ts#HostAbortSignal.#sources": "82c61a347433",
     "src/runtime/globals.ts#HostAbortSignal.[Symbol.toStringTag]": "21456c056f4c",
     "src/runtime/globals.ts#HostAbortSignal.abort": "659731bafc2d",
     "src/runtime/globals.ts#HostAbortSignal.aborted": "3f6f8f9c0b5e",
-    "src/runtime/globals.ts#HostAbortSignal.addEventListener": "583c48ed8ac6",
-    "src/runtime/globals.ts#HostAbortSignal.any": "4f4747075d32",
-    "src/runtime/globals.ts#HostAbortSignal.markAborted": "c4682d9d04b1",
+    "src/runtime/globals.ts#HostAbortSignal.addDependent": "e66cc29daf24",
+    "src/runtime/globals.ts#HostAbortSignal.addEventListener": "c32762f4788e",
+    "src/runtime/globals.ts#HostAbortSignal.addRemoval": "a6d52078b63f",
+    "src/runtime/globals.ts#HostAbortSignal.any": "7f8f94ec59a8",
+    "src/runtime/globals.ts#HostAbortSignal.markAborted": "4e56d359a0c6",
     "src/runtime/globals.ts#HostAbortSignal.onabort": "e55df9f6befc",
     "src/runtime/globals.ts#HostAbortSignal.onabort:2": "dca6e0d8b125",
     "src/runtime/globals.ts#HostAbortSignal.reason": "19eddc4b210c",
     "src/runtime/globals.ts#HostAbortSignal.removeEventListener": "717a869777fa",
+    "src/runtime/globals.ts#HostAbortSignal.runListeners": "eddef8bf9230",
     "src/runtime/globals.ts#HostAbortSignal.throwIfAborted": "e0359ef4900f",
     "src/runtime/globals.ts#HostAbortSignal.timeout": "8fdc446f82a3",
     "src/runtime/globals.ts#HostBigInt": "5ea108a55530",
@@ -516,9 +521,17 @@
    }
   },
   "JavaScript-engine#regexp": {
-   "text": "74f35f33b976",
+   "text": "5f92745e3250",
    "code": {
-    "src/runtime/web.ts#HostResponse.text": "8f2037555779"
+    "src/build.ts#LOOKBEHIND": "7b4c759222fc",
+    "src/build.ts#UNSAFE_CALL": "746a590660f4",
+    "src/build.ts#buildForQml": "9e86b6500a35",
+    "src/build.ts#findRuntimeFile": "6513f6de5b4a",
+    "src/build.ts#packageFolder": "2697618d6168",
+    "src/build.ts#readCode": "ac4f26a315f9",
+    "src/index.ts#buildForQml": "fb4d05a033c8",
+    "src/syntax.ts#convertGroupMethods": "ccf10eda4826",
+    "src/syntax.ts#convertSlashes": "d7564ab0e1dc"
    }
   },
   "JavaScript-engine#requests": {
@@ -531,22 +544,27 @@
     "src/runtime/globals.ts#AbortReason": "df1d60fc01f0",
     "src/runtime/globals.ts#HostAbortController.abort": "5a315a6ea03e",
     "src/runtime/globals.ts#HostAbortController.signal": "c289d36240ee",
-    "src/runtime/globals.ts#HostAbortSignal": "2e3b9291bdc6",
+    "src/runtime/globals.ts#HostAbortSignal": "565c9bae33f3",
     "src/runtime/globals.ts#HostAbortSignal.#captureListeners": "ff6aa5f1586d",
+    "src/runtime/globals.ts#HostAbortSignal.#dependents": "cd51b91464d7",
     "src/runtime/globals.ts#HostAbortSignal.#getListeners": "79a7163e8e62",
     "src/runtime/globals.ts#HostAbortSignal.#listeners": "32e64066f926",
     "src/runtime/globals.ts#HostAbortSignal.#onabort": "be356d192073",
     "src/runtime/globals.ts#HostAbortSignal.#removals": "8b70a6db849e",
     "src/runtime/globals.ts#HostAbortSignal.#runOnabort": "7182aa9b8fdf",
+    "src/runtime/globals.ts#HostAbortSignal.#sources": "82c61a347433",
     "src/runtime/globals.ts#HostAbortSignal.[Symbol.toStringTag]": "21456c056f4c",
     "src/runtime/globals.ts#HostAbortSignal.abort": "659731bafc2d",
     "src/runtime/globals.ts#HostAbortSignal.aborted": "3f6f8f9c0b5e",
-    "src/runtime/globals.ts#HostAbortSignal.addEventListener": "583c48ed8ac6",
-    "src/runtime/globals.ts#HostAbortSignal.markAborted": "c4682d9d04b1",
+    "src/runtime/globals.ts#HostAbortSignal.addDependent": "e66cc29daf24",
+    "src/runtime/globals.ts#HostAbortSignal.addEventListener": "c32762f4788e",
+    "src/runtime/globals.ts#HostAbortSignal.addRemoval": "a6d52078b63f",
+    "src/runtime/globals.ts#HostAbortSignal.markAborted": "4e56d359a0c6",
     "src/runtime/globals.ts#HostAbortSignal.onabort": "e55df9f6befc",
     "src/runtime/globals.ts#HostAbortSignal.onabort:2": "dca6e0d8b125",
     "src/runtime/globals.ts#HostAbortSignal.reason": "19eddc4b210c",
     "src/runtime/globals.ts#HostAbortSignal.removeEventListener": "717a869777fa",
+    "src/runtime/globals.ts#HostAbortSignal.runListeners": "eddef8bf9230",
     "src/runtime/globals.ts#HostAbortSignal.throwIfAborted": "e0359ef4900f",
     "src/runtime/globals.ts#HostError": "9060745df903",
     "src/runtime/globals.ts#HostError.[Symbol.hasInstance]": "4fb04e6c00bf",
@@ -557,8 +575,7 @@
     "src/runtime/index.ts#sendRequest": "7898b50459df",
     "src/runtime/request.ts#ANSWER_LIMIT_MS": "3df40fdf5611",
     "src/runtime/request.ts#XHR_DONE": "323c9acab346",
-    "src/runtime/request.ts#sendRequest": "9f07408d6f9a",
-    "src/runtime/web.ts#HostResponse.status": "bba5d31e8f9e"
+    "src/runtime/request.ts#sendRequest": "9f07408d6f9a"
    }
   },
   "JavaScript-engine#speed": {
@@ -566,7 +583,6 @@
    "code": {
     "src/runtime/collections.ts#Map": "8c075311a8eb",
     "src/runtime/collections.ts#Set": "5b44d6e8b9f9",
-    "src/runtime/intl.ts#HostDisplayNames.of": "f1a0068d1983",
     "src/runtime/request.ts#SIZE_LIMIT_MS": "ea435d7fa155",
     "src/runtime/request.ts#readFileSize": "10cf2064e644",
     "src/runtime/web.ts#HostResponse.constructor": "4d86d88bbe7d"
@@ -672,7 +688,6 @@
     "src/runtime/collections.ts#readKey": "3a3e0cbb15d4",
     "src/runtime/collections.ts#readKeyTwice": "a3ad1f03ff11",
     "src/runtime/collections.ts#readValue": "71ce94a43750",
-    "src/runtime/intl.ts#HostDisplayNames.of": "f1a0068d1983",
     "src/runtime/iteration.ts#createArray": "b1dcc305fcad",
     "src/runtime/iteration.ts#createMap": "27a0d34c93cb",
     "src/runtime/iteration.ts#createSet": "473ec477fb0e",
@@ -738,8 +753,7 @@
   "Limits": {
    "text": "f3c5db564e6a",
    "code": {
-    "src/runtime/globals.ts#Intl": "b2109df14ce9",
-    "src/runtime/web.ts#HostResponse.text": "8f2037555779"
+    "src/runtime/globals.ts#Intl": "b2109df14ce9"
    }
   },
   "README#documentation": {
@@ -895,21 +909,26 @@
     "src/runtime/globals.ts#AbortReason": "df1d60fc01f0",
     "src/runtime/globals.ts#AbortSignal": "2faae33b2f84",
     "src/runtime/globals.ts#HostAbortController.signal": "c289d36240ee",
-    "src/runtime/globals.ts#HostAbortSignal": "2e3b9291bdc6",
+    "src/runtime/globals.ts#HostAbortSignal": "565c9bae33f3",
     "src/runtime/globals.ts#HostAbortSignal.#captureListeners": "ff6aa5f1586d",
+    "src/runtime/globals.ts#HostAbortSignal.#dependents": "cd51b91464d7",
     "src/runtime/globals.ts#HostAbortSignal.#getListeners": "79a7163e8e62",
     "src/runtime/globals.ts#HostAbortSignal.#listeners": "32e64066f926",
     "src/runtime/globals.ts#HostAbortSignal.#onabort": "be356d192073",
     "src/runtime/globals.ts#HostAbortSignal.#removals": "8b70a6db849e",
     "src/runtime/globals.ts#HostAbortSignal.#runOnabort": "7182aa9b8fdf",
+    "src/runtime/globals.ts#HostAbortSignal.#sources": "82c61a347433",
     "src/runtime/globals.ts#HostAbortSignal.[Symbol.toStringTag]": "21456c056f4c",
     "src/runtime/globals.ts#HostAbortSignal.aborted": "3f6f8f9c0b5e",
-    "src/runtime/globals.ts#HostAbortSignal.addEventListener": "583c48ed8ac6",
-    "src/runtime/globals.ts#HostAbortSignal.markAborted": "c4682d9d04b1",
+    "src/runtime/globals.ts#HostAbortSignal.addDependent": "e66cc29daf24",
+    "src/runtime/globals.ts#HostAbortSignal.addEventListener": "c32762f4788e",
+    "src/runtime/globals.ts#HostAbortSignal.addRemoval": "a6d52078b63f",
+    "src/runtime/globals.ts#HostAbortSignal.markAborted": "4e56d359a0c6",
     "src/runtime/globals.ts#HostAbortSignal.onabort": "e55df9f6befc",
     "src/runtime/globals.ts#HostAbortSignal.onabort:2": "dca6e0d8b125",
     "src/runtime/globals.ts#HostAbortSignal.reason": "19eddc4b210c",
     "src/runtime/globals.ts#HostAbortSignal.removeEventListener": "717a869777fa",
+    "src/runtime/globals.ts#HostAbortSignal.runListeners": "eddef8bf9230",
     "src/runtime/globals.ts#HostAbortSignal.throwIfAborted": "e0359ef4900f",
     "src/runtime/globals.ts#HostError": "9060745df903",
     "src/runtime/globals.ts#HostError.[Symbol.hasInstance]": "4fb04e6c00bf",
@@ -927,8 +946,7 @@
     "src/runtime/request.ts#XHR_HEADERS_RECEIVED": "e82d1953c8dc",
     "src/runtime/request.ts#XhrAsk": "2a1fae89d772",
     "src/runtime/request.ts#readFilePart": "26d9f8b65532",
-    "src/runtime/request.ts#sendRequest": "9f07408d6f9a",
-    "src/runtime/web.ts#HostResponse.text": "8f2037555779"
+    "src/runtime/request.ts#sendRequest": "9f07408d6f9a"
    }
   },
   "Runtime#text": {
@@ -962,13 +980,15 @@
   "The-build#command-line": {
    "text": "6c78be2ae2b4",
    "code": {
-    "src/cli.ts": "c5da1c8ddd30",
-    "src/cli.ts#USAGE": "40e746b9e7c0"
+    "src/cli.ts": "078223e925a5",
+    "src/cli.ts#USAGE": "1fb1bd1fe7c4"
    }
   },
   "The-build#zod": {
    "text": "f53721f1c8d2",
    "code": {
+    "package.json#devDependencies.zod": "1c4c4bc16a20",
+    "package.json#peerDependencies.zod": "badbba8a61c4",
     "src/build.ts#QmlBuild": "bb229ee30850",
     "src/index.ts#QmlBuild": "b4bef7e8178b",
     "src/lazy-schemas.ts#LAZY_NAME": "02dcd3c8f43e",

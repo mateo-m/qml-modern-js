@@ -414,6 +414,26 @@ export const checks: Readonly<Record<string, () => unknown>> = {
 
     return seen;
   },
+  "signals from AbortSignal.any": () => {
+    const seen: string[] = [];
+    const controller = new AbortController();
+    const other = new AbortController();
+    const { signal } = controller;
+    const first = AbortSignal.any([other.signal, signal]);
+    const second = AbortSignal.any([first, signal]);
+    const tell = (name: string) => () => seen.push([name, signal.aborted, first.aborted, second.aborted].join(" "));
+
+    second.addEventListener("abort", tell("second"));
+    first.addEventListener("abort", tell("first"));
+    signal.addEventListener("abort", tell("source"));
+    signal.addEventListener("abort", (event) => event.stopImmediatePropagation(), { capture: true });
+    controller.abort("closed");
+    other.abort("late");
+
+    const late = AbortSignal.any([new AbortController().signal, other.signal, signal]);
+
+    return [...seen, first.reason, second.reason, late.aborted, late.reason];
+  },
   "the name of an AbortSignal": () => String(new AbortController().signal),
   "a timer that stops": async () => {
     let runs = 0;

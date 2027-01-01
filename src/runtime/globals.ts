@@ -45,6 +45,9 @@ class HostAbortSignal {
   readonly #listeners: AbortListeners = new Map();
   /** As on the web, a listener with this signal in its options goes away before the listeners of this signal run. */
   readonly #removals: (() => void)[] = [];
+  /** The signals that `any` made from this one, and for such a signal, the ones that it came from. */
+  readonly #dependents: HostAbortSignal[] = [];
+  #sources: readonly HostAbortSignal[] = [];
   readonly #runOnabort: AbortHandler = (event) => this.#onabort?.call(this, event);
 
   static abort(reason?: AbortReason) {
@@ -63,16 +66,17 @@ class HostAbortSignal {
 
   static any(signals: Iterable<HostAbortSignal>) {
     const signal = new HostAbortSignal();
+    const sources = [...signals];
+    const aborted = sources.find((source) => source.aborted);
 
-    for (const source of signals) {
-      if (source.aborted) {
-        signal.markAborted(source.reason);
+    if (aborted) {
+      signal.markAborted(aborted.reason);
 
-        return signal;
-      }
-
-      source.addEventListener("abort", () => signal.markAborted(source.reason));
+      return signal;
     }
+
+    signal.#sources = sources;
+    for (const source of sources) source.addDependent(signal);
 
     return signal;
   }
@@ -108,11 +112,9 @@ class HostAbortSignal {
     const listeners = this.#getListeners(options);
     const entry = addListener(listeners, listener);
 
-    if (signal) {
-      signal.#removals.push(() => {
-        if (listeners.get(listener) === entry) listeners.delete(listener);
-      });
-    }
+    signal?.addRemoval(() => {
+      if (listeners.get(listener) === entry) listeners.delete(listener);
+    });
   }
 
   removeEventListener(type: string, listener: AbortListener, options?: ListenerOptions | boolean) {
@@ -123,11 +125,33 @@ class HostAbortSignal {
     if (this.aborted) throw this.reason;
   }
 
+  // The signal can come from another bundle, which has its own copy of this class. Only its methods can reach its private fields.
+  addRemoval(remove: () => void) {
+    this.#removals.push(remove);
+  }
+
+  addDependent(signal: HostAbortSignal) {
+    if (this.#sources.length === 0) this.#dependents.push(signal);
+    else for (const source of this.#sources) source.addDependent(signal);
+  }
+
+  // As on the web, all the signals from `any` are aborted before the first listener runs, so no listener can prevent it.
   markAborted(reason: AbortReason | undefined) {
     if (this.aborted) return;
 
-    this.aborted = true;
-    this.reason = reason === undefined ? createAbortError("AbortError") : reason;
+    const cause = reason === undefined ? createAbortError("AbortError") : reason;
+    const signals: HostAbortSignal[] = [];
+
+    for (const signal of [this, ...this.#dependents]) {
+      if (signal.aborted) continue;
+      signal.aborted = true;
+      signal.reason = cause;
+      signals.push(signal);
+    }
+    for (const signal of signals) signal.runListeners();
+  }
+
+  runListeners() {
     let isStopped = false;
     const event: AbortEvent = {
       type: "abort",
