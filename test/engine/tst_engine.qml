@@ -53,6 +53,33 @@ Item {
             );
         }
 
+        function test_zod_data() {
+            return [
+                { tag: "zod-4.5", hasCompile: true },
+                { tag: "zod-4.5-jitless", hasCompile: true },
+                { tag: "zod-4.4-jitless", hasCompile: false }
+            ];
+        }
+
+        function readZod(name) {
+            var code = 'import QtQml 2.15; import "' + name + '.mjs" as Zod; QtObject { property var read: Zod.readCheck }';
+
+            return Qt.createQmlObject(code, root, Qt.resolvedUrl("zod.qml")).read;
+        }
+
+        function test_zod(version) {
+            var read = readZod(version.tag);
+
+            ["Zod reads a good value", "Zod names each problem"]
+                .concat(version.hasCompile ? "a compiled Zod schema reads a list" : [])
+                .forEach(function (name) { compare(read(name), JSON.stringify(Expected.values[name]), name); });
+        }
+
+        // The Wiki says that Zod 4.4 needs `jitless`. When this test fails, that line can go.
+        function test_zod_4_4_needs_jitless() {
+            compare(readZod("zod-4.4")("Zod reads a good value"), "SyntaxError");
+        }
+
         function test_example_data() {
             // Over HTTP, as in the developer mode of a Player, the example runs on the screen thread.
             return [

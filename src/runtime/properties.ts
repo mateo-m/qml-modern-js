@@ -1,3 +1,5 @@
+import { hostListOwnKeys } from "./marks.ts";
+
 // In Qt 5.15, turning a data property into a property with `get` can write to a wrong property of a different object, or stop the app with SIGSEGV. A `delete` before the change does not help. So this function calls `get` at once and keeps a data property. A `set` function has no such replacement, so it throws.
 function defineProperty(target: object, key: PropertyKey, descriptor: PropertyDescriptor) {
   const isAccessor = "get" in descriptor || "set" in descriptor;
@@ -24,7 +26,7 @@ function defineProperty(target: object, key: PropertyKey, descriptor: PropertyDe
 }
 
 function defineProperties(target: object, descriptors: PropertyDescriptorMap) {
-  for (const key of Reflect.ownKeys(descriptors)) {
+  for (const key of hostListOwnKeys(descriptors)) {
     const descriptor = Reflect.getOwnPropertyDescriptor(descriptors, key);
 
     if (descriptor?.enumerable && descriptor.value !== undefined) {

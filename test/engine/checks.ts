@@ -1,5 +1,8 @@
-import { createLazyObject } from "qml-modern-js/runtime";
+import { createLazy } from "qml-modern-js/runtime";
 import * as z from "zod";
+
+import { color } from "./weak-map-basic-detection.js";
+import { zodChecks } from "./zod.ts";
 
 class Counter {
   static #made = 0;
@@ -55,6 +58,37 @@ class Shape {
   }
 }
 
+class Point {
+  x: number;
+  #moves = 0;
+  read = () => [this.x, this.#moves];
+
+  constructor(x: number) {
+    this.x = x;
+  }
+
+  move() {
+    this.x += 1;
+    this.#moves += 1;
+  }
+}
+
+function readError(run: () => unknown) {
+  try {
+    return run();
+  } catch (error) {
+    return (error as Error).message;
+  }
+}
+
+function readErrorName(run: () => unknown) {
+  try {
+    return run();
+  } catch (error) {
+    return (error as Error).name;
+  }
+}
+
 const wait = (delayMs: number) => new Promise((resolve) => setTimeout(resolve, delayMs));
 
 async function* countTo(last: number) {
@@ -63,30 +97,6 @@ async function* countTo(last: number) {
     yield next;
   }
 }
-
-const userSchema = z.object({
-  name: z.string().trim().min(1),
-  age: z.int().min(0).optional(),
-  tags: z.array(z.string()).default([]),
-  role: z.enum(["reader", "writer"]).default("reader"),
-  site: z.url().optional(),
-  born: z.union([z.iso.date(), z.iso.datetime()]).optional(),
-});
-
-const treeSchema = z.strictObject({
-  users: z.array(userSchema),
-  byName: z.record(z.string(), userSchema).optional(),
-  kind: z.discriminatedUnion("type", [
-    z.object({ type: z.literal("one"), value: z.number() }),
-    z.object({ type: z.literal("many"), values: z.tuple([z.string(), z.boolean()]) }),
-  ]),
-});
-
-const readTree = (input: unknown) => {
-  const read = treeSchema.safeParse(input);
-
-  return read.success ? read.data : read.error.issues;
-};
 
 const BYTES = [0x61, 0xc3, 0xa9, 0xe2, 0x82, 0xac, 0xf0, 0x9f, 0x98, 0x80, 0xff, 0x62];
 
@@ -325,6 +335,273 @@ export const checks: Readonly<Record<string, () => unknown>> = {
       "none" in copy,
     ];
   },
+  "a lazy value is made once, and it is the value itself": () => {
+    let made = 0;
+
+    const getPoint = createLazy(() => {
+      made += 1;
+
+      return new Point(made);
+    });
+
+    const before = made;
+    const point = getPoint();
+
+    point.move();
+
+    return [before, point instanceof Point, Object.keys(point).includes("x"), point.read(), getPoint() === point, made];
+  },
+  "a lazy value that fails is made again, and one that reads itself throws": () => {
+    let tries = 0;
+
+    const getWord = createLazy(() => {
+      tries += 1;
+      if (tries === 1) throw new Error("first");
+
+      return "word";
+    });
+
+    const getLoop: () => number = createLazy(() => getLoop() + 1);
+
+    return [readError(getWord), getWord(), tries, readError(getLoop)];
+  },
+  "structuredClone reads a getter once, and it does not change its input": () => {
+    let reads = 0;
+
+    const source = {
+      get count() {
+        reads += 1;
+
+        return reads;
+      },
+      inner: {},
+    };
+
+    const copy = structuredClone(source);
+
+    return [
+      copy.count,
+      reads,
+      Reflect.ownKeys(source).length,
+      Object.getOwnPropertySymbols(source.inner).length,
+      Object.keys(Object.getOwnPropertyDescriptors(source.inner)),
+    ];
+  },
+  "structuredClone keeps the bytes that views share": () => {
+    const bytes = new Uint8Array([2, 4, 6, 8]);
+    const source = { bytes, part: bytes.subarray(1, 3), view: new DataView(bytes.buffer, 2, 1), list: [bytes.buffer, bytes.buffer] };
+    const copy = structuredClone(source);
+
+    copy.part[0] = 99;
+
+    return [
+      [copy.part.byteOffset, copy.part.length, copy.bytes[1], bytes[1]],
+      [copy.view.byteOffset, copy.view.byteLength, copy.view.getUint8(0)],
+      [copy.list[0] === copy.list[1], copy.list[0] === copy.bytes.buffer, copy.list[0] === bytes.buffer],
+    ];
+  },
+  "structuredClone keeps empty places, other keys of an array, and -0": () => {
+    const list = Object.assign([] as number[], { 3: 1, extra: 5 });
+    const copy = structuredClone(list) as typeof list;
+
+    return [copy.length, 0 in copy, copy[3], copy.extra, structuredClone([0, -0]).map((value) => 1 / value > 0)];
+  },
+  "structuredClone keeps an error with the name of another class": () => {
+    const error = new Error("bad");
+
+    error.name = "Date";
+
+    const copy = structuredClone(error);
+
+    return [copy instanceof Error, copy.message, copy.name];
+  },
+  "structuredClone rejects what it cannot copy": () =>
+    [Promise.resolve(1), () => 1, Symbol("a"), new WeakMap(), { inner: () => 1 }].map((value) => {
+      try {
+        return structuredClone(value);
+      } catch (error) {
+        return (error as Error).name;
+      }
+    }),
+  "a key of a Map or a WeakMap shows no new names": () => {
+    const key = { name: "key" };
+    const maps = [new Map([[key, 1]]), new WeakMap([[key, 2]]), new Set([key]), new WeakSet([key])];
+
+    return [
+      maps.length,
+      Reflect.ownKeys(key),
+      Object.getOwnPropertySymbols(key).length,
+      Reflect.ownKeys(Object.getOwnPropertyDescriptors(key)),
+      Object.getOwnPropertySymbols({ ...key }).length,
+      Object.getOwnPropertySymbols(Object.assign({}, key)).length,
+    ];
+  },
+  "String.fromCharCode.apply with each kind of list": () => {
+    const { apply } = String.fromCharCode;
+    const join = (codes: unknown) => String.fromCharCode.apply(null, codes as number[]);
+
+    return [
+      typeof apply,
+      (String.fromCharCode.apply as (self: null) => string)(null),
+      join(null),
+      join(undefined),
+      join([65, 66]),
+      join(new Uint8Array([65, 66])),
+      join({ length: 1, 0: 67 }),
+    ];
+  },
+  "a loop reads only the items that it needs": () => {
+    const seen: unknown[] = [];
+
+    function* countUp() {
+      try {
+        for (let next = 1; ; next += 1) {
+          seen.push(`make ${next}`);
+          yield next;
+        }
+      } finally {
+        seen.push("closed");
+      }
+    }
+
+    for (const value of countUp()) {
+      if (value === 2) continue;
+      seen.push(value);
+      if (value === 3) break;
+    }
+
+    const findFirst = () => {
+      for (const value of countUp()) return value;
+
+      return 0;
+    };
+
+    seen.push(findFirst());
+
+    outer: for (const first of countUp()) {
+      for (const second of countUp()) {
+        if (second > first) continue outer;
+        if (first === 2) break outer;
+      }
+    }
+
+    try {
+      for (const value of countUp()) throw new Error(`stop ${value}`);
+    } catch (error) {
+      seen.push((error as Error).message);
+    }
+
+    return seen;
+  },
+  "a loop that reads the iterator of the loop around it": () => {
+    const words = ["(", "a", "b", ")", "c"];
+    const seen: string[] = [];
+
+    class Reader {
+      tokens = {
+        next: () => (words.length > 0 ? { done: false, value: words.shift() } : { done: true, value: undefined }),
+        [Symbol.iterator]() {
+          return this;
+        },
+      };
+
+      read(depth: number) {
+        for (const word of this.tokens as Iterable<string>) {
+          if (word === ")") return;
+          if (word === "(") this.read(depth + 1);
+          else seen.push(`${word}${depth}`);
+        }
+      }
+    }
+
+    new Reader().read(0);
+
+    return seen;
+  },
+  "an iterator that fails is not closed": () => {
+    const seen: string[] = [];
+
+    const source: Iterable<number> = {
+      [Symbol.iterator]: () => ({
+        next: () => {
+          throw new Error("no item");
+        },
+        return: () => {
+          seen.push("closed");
+
+          return { done: true, value: undefined };
+        },
+      }),
+    };
+
+    try {
+      for (const value of source) seen.push(String(value));
+    } catch (error) {
+      seen.push((error as Error).message);
+    }
+
+    return seen;
+  },
+  "a file of the app with the name of a core-js file": () => color,
+  "the classes of globalThis are the ones of the app": () => [
+    globalThis.Map === Map,
+    globalThis.Set === Set,
+    globalThis.WeakMap === WeakMap,
+    globalThis.WeakSet === WeakSet,
+  ],
+  "Intl.ListFormat reads each iterable, and only strings": () => {
+    const list = new Intl.ListFormat("en");
+    const format = (items?: unknown) => list.format(items as Iterable<string>);
+
+    return [format(new Set(["a", "b"])), format("xyz"), format(), readErrorName(() => format(["a", 2])), readErrorName(() => format([undefined]))];
+  },
+  "atob and btoa read each value as text": () => {
+    const box = { valueOf: () => "ABC", toString: () => "XYZ" };
+    const read = (value: unknown) => [btoa(value as string), [...atob(value as string)].map((letter) => letter.charCodeAt(0))];
+
+    return [btoa(box as unknown as string), read(1234), read(null), read(true)];
+  },
+  "TextDecoder reads broken bytes as the platform does": () => {
+    const parts = [0x41, 0x7f, 0x80, 0x9f, 0xa0, 0xbf, 0xc1, 0xc3, 0xe0, 0xe2, 0xed, 0xef, 0xf0, 0xf4];
+    const decoder = new TextDecoder();
+    let seed = 1;
+
+    const readCodes = (bytes: readonly number[]) =>
+      decoder.decode(new Uint8Array(bytes)).split("").map((letter) => letter.charCodeAt(0));
+
+    return [
+      ...[[0xed, 0xa0, 0x80], [0xe2, 0x82], [0xc0, 0x80], [0xf4, 0x90, 0x80, 0x80], [0xf8, 0x88]].map(readCodes),
+      ...Array.from({ length: 300 }, () =>
+        readCodes(
+          Array.from({ length: 12 }, () => {
+            seed = (seed * 48_271) % 2_147_483_647;
+
+            return parts[seed % parts.length] ?? 0;
+          }),
+        ),
+      ),
+    ];
+  },
+  "TextDecoder and TextEncoder with their options": () => {
+    const mark = new Uint8Array([0xef, 0xbb, 0xbf, 0x7b]);
+    const bytes = new Uint8Array([65, 66, 67, 68]);
+    const stream = new TextDecoder();
+    const long = "aé€😀".repeat(5000);
+
+    return [
+      new TextDecoder().decode(mark).length,
+      new TextDecoder("utf-8", { ignoreBOM: true }).decode(mark).length,
+      readErrorName(() => new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array([0xff]))),
+      readErrorName(() => new TextDecoder("none")),
+      stream.decode(new Uint8Array([0xe2, 0x82]), { stream: true }) + stream.decode(new Uint8Array([0xac])),
+      new TextDecoder("latin1").decode(new Uint8Array([0xe9])),
+      new TextDecoder("utf-16le").decode(new Uint8Array([65, 0, 66, 0])),
+      [new DataView(bytes.buffer, 1, 2), bytes.subarray(2), bytes.buffer].map((part) => new TextDecoder().decode(part)),
+      ["", "é€😀", "a\uD800b"].map((text) => Array.from(new TextEncoder().encode(text))),
+      new TextEncoder().encodeInto("é€", new Uint8Array(4)),
+      new TextDecoder().decode(new TextEncoder().encode(long)) === long,
+    ];
+  },
   "random bytes": () => {
     const bytes = crypto.getRandomValues(new Uint8Array(32));
 
@@ -508,47 +785,27 @@ export const checks: Readonly<Record<string, () => unknown>> = {
 
     return runs;
   },
-  "Zod reads a good value": () =>
-    readTree({
-      users: [{ name: " Ada ", age: 36, site: "https://example.org" }, { name: "Bo", tags: ["x"] }],
-      byName: { ada: { name: "Ada", role: "writer", born: "1815-12-10" } },
-      kind: { type: "many", values: ["a", true] },
-    }),
-  "a compiled Zod schema reads a list": () => {
-    const schema = z.compile(
-      z.array(z.object({ id: z.number(), name: z.string().optional(), on: z.boolean().default(true) })),
-    );
-
-    return [
-      schema.parse([{ id: 1 }, { id: 2, name: "two", on: false }]),
-      schema.safeParse([{ id: "1" }]).error?.issues,
-    ];
-  },
   "a lazy Zod schema works alone and in other schemas": () => {
     let made = 0;
 
-    const nameSchema = createLazyObject(() => {
+    const getNameSchema = createLazy(() => {
       made += 1;
 
       return z.object({ name: z.string().min(1) });
     });
 
-    const listSchema = createLazyObject(() => z.array(nameSchema.extend({ age: z.number().optional() })));
+    const getListSchema = createLazy(() => z.array(getNameSchema().extend({ age: z.number().optional() })));
+    const groupSchema = z.object({ first: z.lazy(getNameSchema), rest: z.array(z.lazy(getNameSchema)).default([]) });
     const before = made;
 
     return [
       before,
-      listSchema.parse([{ name: "Ada", age: 36 }, { name: "Bo" }]),
-      nameSchema.safeParse({ name: "" }).error?.issues,
-      z.object({ first: nameSchema, rest: z.array(nameSchema).default([]) }).parse({ first: { name: "Cy" } }),
-      nameSchema instanceof z.ZodObject,
+      getListSchema().parse([{ name: "Ada", age: 36 }, { name: "Bo" }]),
+      getNameSchema().safeParse({ name: "" }).error?.issues,
+      groupSchema.parse({ first: { name: "Cy" } }),
+      getNameSchema() instanceof z.ZodObject,
       made,
     ];
   },
-  "Zod names each problem": () =>
-    readTree({
-      users: [{ name: "", age: 1.5, site: "bad" }, { tags: "x" }],
-      kind: { type: "none" },
-      extra: 1,
-    }),
+  ...zodChecks,
 };

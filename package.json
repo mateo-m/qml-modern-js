@@ -30,6 +30,7 @@
     "typecheck": "tsc",
     "test": "bun test",
     "test:engine": "bun tools/build.ts && bun tools/check-engine.ts",
+    "bench": "cd bench && bun install --frozen-lockfile && bun bench.ts",
     "wiki": "bun run build && cd example && bun build.ts && cd .. && wiki-check"
   },
   "dependencies": {
@@ -43,15 +44,15 @@
     "@babel/plugin-transform-unicode-property-regex": "7.29.7",
     "@babel/plugin-transform-unicode-regex": "7.29.7",
     "@babel/plugin-transform-unicode-sets-regex": "7.29.7",
-    "@ungap/structured-clone": "1.4.1",
+    "@exodus/bytes": "1.16.0",
+    "base-64": "1.0.0",
     "core-js-pure": "3.52.0",
-    "esbuild": "0.28.2",
-    "js-base64": "3.9.12"
+    "esbuild": "0.28.2"
   },
   "devDependencies": {
     "@types/babel__core": "7.20.5",
+    "@types/base-64": "1.0.2",
     "@types/bun": "1.4.4",
-    "@types/ungap__structured-clone": "1.2.0",
     "typescript": "7.0.2",
     "wiki-check": "file:vendor/wiki-check-0.1.0.tgz",
     "zod": "4.6.7"

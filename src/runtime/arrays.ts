@@ -58,3 +58,10 @@ export function hostCallMethod(target: List | Target, name: string, ...values: n
 
   return method.apply(target, values);
 }
+
+/** The `apply` of a function gives undefined for each item of a typed array. Reflect.apply reads the items, but needs a list. */
+export const hostApply = (
+  run: (...values: never[]) => unknown,
+  self: unknown,
+  values?: ArrayLike<unknown> | null,
+) => Reflect.apply(run, self, values ?? []);

@@ -3,7 +3,7 @@ import { runInNewContext } from "node:vm";
 
 import { transformSync } from "@babel/core";
 
-import { hostCallMethod } from "../src/runtime/arrays.ts";
+import { hostApply, hostCallMethod } from "../src/runtime/arrays.ts";
 import { createQmlSyntaxPlugin } from "../src/syntax.ts";
 
 function convertSyntax(code: string) {
@@ -22,6 +22,7 @@ function runConverted(code: string) {
     {
       hostSpread: Object.assign,
       hostDefineProperties: Object.defineProperties,
+      hostApply,
       hostCallMethod,
     },
   );
@@ -110,11 +111,11 @@ test("an object keeps its own method with the name of an array method", () => {
   expect(() => runConverted("return {}.at(3);")).toThrow("at is not a function");
 });
 
-test("text from a typed array goes through Reflect.apply", () => {
+test("text from a typed array goes through the runtime", () => {
   const code = "return String.fromCharCode.apply(null, new Uint8Array([72, 105]));";
 
   expect(convertSyntax(`function read() { ${code} }`)).toContain(
-    "Reflect.apply(String.fromCharCode, null,",
+    "hostApply(String.fromCharCode, null,",
   );
   expect(runConverted(code)).toBe('"Hi"');
 });

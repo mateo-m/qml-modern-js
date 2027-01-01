@@ -1,4 +1,6 @@
-type WeakEntry<Key, Value> = { readonly key: Key; value: Value | undefined; present: boolean };
+import { KeyMark } from "./marks.ts";
+
+type WeakEntry<Key extends object, Value> = KeyMark<Key, Value | undefined>;
 
 const isWeakKey = (key: unknown) =>
   (typeof key === "object" && key !== null) || typeof key === "function";
@@ -26,7 +28,7 @@ class HostWeakMap<Key extends object, Value> {
   }
 
   has(key: Key) {
-    return this.findEntry(key)?.present === true;
+    return this.findEntry(key)?.isPresent === true;
   }
 
   set(key: Key, value: Value) {
@@ -34,10 +36,10 @@ class HostWeakMap<Key extends object, Value> {
 
     const entry = this.findEntry(key);
 
-    if (entry) Object.assign(entry, { value, present: true });
+    if (entry) Object.assign(entry, { value, isPresent: true });
     else if (Object.isExtensible(key))
-      Reflect.defineProperty(key, this.slot, { value: { key, value, present: true } });
-    else this.closedKeys.set(key, { key, value, present: true });
+      Reflect.defineProperty(key, this.slot, { value: new KeyMark(key, value) });
+    else this.closedKeys.set(key, new KeyMark(key, value));
 
     return this;
   }
@@ -45,8 +47,8 @@ class HostWeakMap<Key extends object, Value> {
   delete(key: Key) {
     const entry = this.findEntry(key);
 
-    if (!entry?.present) return false;
-    Object.assign(entry, { value: undefined, present: false });
+    if (!entry?.isPresent) return false;
+    Object.assign(entry, { value: undefined, isPresent: false });
 
     return true;
   }

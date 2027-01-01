@@ -1,8 +1,8 @@
+import { KeyMark } from "./marks.ts";
+
 type Cell = { readonly key: unknown; value: unknown; isPresent: boolean };
 
 type Block = { readonly cells: Cell[]; next: { block: Block; start: number } | undefined };
-
-type Tag = { readonly key: object; readonly slot: string };
 
 type Index = Record<PropertyKey, Cell | undefined>;
 
@@ -24,16 +24,16 @@ function createBlock() {
   return block;
 }
 
-const isObjectKey = (key: unknown): key is { [TAG]?: Tag } =>
+const isObjectKey = (key: unknown): key is { [TAG]?: KeyMark<object, string> } =>
   (typeof key === "object" && key !== null) || typeof key === "function";
 
 // A tag is a string and not a symbol. When Qt 5.15 frees a symbol, its count of the memory in use becomes wrong, and it can then run the garbage collector at each new object.
 function createSlot(key: unknown) {
   if (!isObjectKey(key)) return undefined;
   lastTag += 1;
-  const tag: Tag = { key, slot: `object${lastTag}` };
+  const slot = `object${lastTag}`;
 
-  return Reflect.defineProperty(key, TAG, { value: tag }) ? tag.slot : undefined;
+  return Reflect.defineProperty(key, TAG, { value: new KeyMark(key, slot) }) ? slot : undefined;
 }
 
 // A tag can be inherited from the prototype of the key. A key that cannot hold a tag, such as a frozen object, has no slot.
@@ -41,7 +41,7 @@ function findSlot(key: unknown) {
   if (!isObjectKey(key)) return typeof key === "symbol" ? key : `value${String(key)}`;
   const tag = key[TAG];
 
-  return tag?.key === key ? tag.slot : undefined;
+  return tag?.key === key ? tag.value : undefined;
 }
 
 class HostCollection {

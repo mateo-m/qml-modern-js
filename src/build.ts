@@ -95,18 +95,7 @@ export async function buildForQml({
       "process.env.NODE_ENV": '"production"',
       ...define,
     },
-    plugins: [
-      ...plugins,
-      {
-        name: "core-js-without-weak-map",
-        // With this answer, the URL parser of core-js keeps its data on the object. Without it, the parser uses the WeakMap of Qt 5.15, which stops the app.
-        setup: ({ onLoad }) => {
-          onLoad({ filter: /weak-map-basic-detection\.js$/ }, () => ({
-            contents: "module.exports = false;",
-          }));
-        },
-      },
-    ],
+    plugins: [...plugins],
     // esbuild reads a module with a BigInt literal before it drops the module. The second step fails if a literal is still there.
     logOverride: { bigint: "silent" },
     logLevel: "warning",
@@ -145,11 +134,14 @@ export async function buildForQml({
   // The first step writes WeakMap and defineProperty calls after it adds the injected files. So only a second step can replace them.
   const app = await build({
     stdin: { contents, resolveDir: packageFolder, loader: "js" },
-    inject: ["arrays", "collections", "weak-collections", "properties", "iteration"].map(findRuntimeFile),
+    inject: ["arrays", "collections", "weak-collections", "marks", "properties", "iteration"].map(findRuntimeFile),
     define: {
       "Array.from": "hostCreateArray",
       "Object.defineProperties": "hostDefineProperties",
       "Object.defineProperty": "hostDefineProperty",
+      "Object.getOwnPropertyDescriptors": "hostReadDescriptors",
+      "Object.getOwnPropertySymbols": "hostListOwnSymbols",
+      "Reflect.ownKeys": "hostListOwnKeys",
     },
     write: false,
     outfile,

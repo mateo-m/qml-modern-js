@@ -7,6 +7,8 @@ const DEFINE_NAME = "hostDefineProperties";
 
 const CALL_NAME = "hostCallMethod";
 
+const APPLY_NAME = "hostApply";
+
 const ARRAY_METHODS: ReadonlySet<string> = new Set([
   ...["at", "flat", "flatMap", "findLast", "findLastIndex"],
   ...["toSorted", "toSpliced", "toReversed"],
@@ -62,9 +64,9 @@ function convertSpread(path: NodePath<types.ObjectExpression>) {
 function convertArrayCall({ node }: NodePath<types.CallExpression>) {
   const { callee } = node;
 
-  // The `apply` of a function gives undefined for each item of a typed array, so text from bytes gets only `\0` letters. Reflect.apply reads the items.
+  // With a typed array, text from bytes gets only `\0` letters.
   if (types.isMemberExpression(callee) && types.matchesPattern(callee, "String.fromCharCode.apply")) {
-    node.callee = types.memberExpression(types.identifier("Reflect"), types.identifier("apply"));
+    node.callee = types.identifier(APPLY_NAME);
     node.arguments.unshift(callee.object);
 
     return;

@@ -67,7 +67,11 @@ const server = Bun.serve({
 
 try {
   await run(["bun", "pm", "pack", "--destination", folder], packageFolder);
-  await installApp(appFolder, { zod: manifest.devDependencies.zod });
+  await installApp(appFolder, {
+    zod: manifest.devDependencies.zod,
+    "zod-4.5": "npm:zod@4.5.0",
+    "zod-4.4": "npm:zod@4.4.3",
+  });
   await installApp(plainFolder, {});
 
   cpSync(join(packageFolder, "example"), appFolder, { recursive: true });
@@ -88,6 +92,7 @@ try {
   cpSync(join(appFolder, "app"), join(testFolder, "checks"), { recursive: true });
   await run(["bun", "x", "qml-modern-js", "checks/core.ts", checksCore], appFolder);
   await run(["bun", "x", "qml-modern-js", "core.ts", "core.mjs"], plainFolder);
+  await run(["bun", "checks/build-zod.ts", testFolder], appFolder);
 
   const values: Record<string, unknown> = {};
 

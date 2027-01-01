@@ -6,21 +6,60 @@ const isCollection = (source: object): source is ReadonlyMap<unknown, unknown> =
 const isIterable = (source: Iterable<unknown> | ArrayLike<unknown>): source is Iterable<unknown> =>
   typeof source === "string" || Symbol.iterator in source;
 
+/** The items of an iterator for an index loop, which reads `length` one time before each round. So the iterator gives an item only when the loop needs it, as in a `for...of` loop. */
+class OpenItems {
+  [index: number]: unknown;
+  iterator: Iterator<unknown> | undefined;
+  count = 0;
+
+  constructor(source: Iterable<unknown>) {
+    this.iterator = source[Symbol.iterator]();
+  }
+
+  get length() {
+    const { iterator, count } = this;
+
+    // A loop does not close an iterator that ended or failed.
+    this.iterator = undefined;
+
+    const step = iterator?.next();
+
+    if (step === undefined || step.done) return 0;
+
+    const item: unknown = step.value;
+
+    this.iterator = iterator;
+    this[count] = item;
+    if (count > 0) this[count - 1] = undefined;
+    this.count = count + 1;
+
+    return this.count;
+  }
+}
+
+/** Tell the iterator of a loop that the loop ended before the last item. */
+function closeItems(items: ArrayLike<unknown>) {
+  if (items instanceof OpenItems) items.iterator?.return?.();
+}
+
 // In Qt 5.15, one step of an iterator is about 60 times slower than one step of an index loop. So this function uses the iterator only when the source has no faster form. An array comes back as it is, without a copy.
-function listItems(source: Iterable<unknown>) {
-  let items: readonly unknown[] = [];
+function listItems(source: Iterable<unknown>, isLoop?: boolean) {
+  let items: ArrayLike<unknown> = [];
 
   if (Array.isArray(source)) items = source;
   else if (source instanceof HostMap) items = listEntries(source);
   else if (source instanceof HostSet) items = listValues(source);
   else if (source instanceof Uint8Array) items = Array.prototype.slice.call(source);
   else if (typeof source === "string" && !/[\uD800-\uDFFF]/.test(source)) items = source.split("");
-  else items = [...source];
+  else items = isLoop ? new OpenItems(source) : [...source];
 
   return items;
 }
 
-function listEntries(source: { entries(): Iterable<readonly [unknown, unknown]> }) {
+function listEntries(
+  source: { entries(): Iterable<readonly [unknown, unknown]> },
+  isLoop?: boolean,
+) {
   const entries: (readonly [unknown, unknown])[] = [];
 
   if (Array.isArray(source)) {
@@ -30,16 +69,16 @@ function listEntries(source: { entries(): Iterable<readonly [unknown, unknown]> 
       entries.push([key, value]);
     });
   } else {
-    return [...source.entries()];
+    return listItems(source.entries(), isLoop);
   }
 
   return entries;
 }
 
-function listValues(source: { values(): Iterable<unknown> }) {
+function listValues(source: { values(): Iterable<unknown> }, isLoop?: boolean) {
   if (Array.isArray(source)) return source;
 
-  if (!isCollection(source)) return [...source.values()];
+  if (!isCollection(source)) return listItems(source.values(), isLoop);
 
   const values: unknown[] = [];
 
@@ -50,7 +89,7 @@ function listValues(source: { values(): Iterable<unknown> }) {
   return values;
 }
 
-function listKeys(source: { keys(): Iterable<unknown> }) {
+function listKeys(source: { keys(): Iterable<unknown> }, isLoop?: boolean) {
   const keys: unknown[] = [];
 
   if (Array.isArray(source)) {
@@ -60,7 +99,7 @@ function listKeys(source: { keys(): Iterable<unknown> }) {
       keys.push(key);
     });
   } else {
-    return [...source.keys()];
+    return listItems(source.keys(), isLoop);
   }
 
   return keys;
@@ -136,6 +175,7 @@ function createSet(values: Iterable<unknown> | null | undefined) {
 }
 
 export {
+  closeItems as hostCloseItems,
   createArray as hostCreateArray,
   createMap as hostCreateMap,
   createSet as hostCreateSet,

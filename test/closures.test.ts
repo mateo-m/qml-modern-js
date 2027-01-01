@@ -82,3 +82,17 @@ test("a function can read a name that gets its value later", () => {
     `),
   ).toBe('["later1","stop","stop"]');
 });
+
+test("a name that a direct eval can change stays one name", () => {
+  expect(
+    runConverted(`
+      const found = [];
+      for (const start of [0, 1]) {
+        let count = start;
+        if (start === 1) found.push(() => count);
+        eval("count += 10");
+      }
+      return found.map((read) => read());
+    `),
+  ).toBe("[11]");
+});

@@ -1,7 +1,5 @@
-import { atobPolyfill, btoaPolyfill } from "js-base64";
-
 import { HostIntl } from "./intl.ts";
-import { HostTextDecoder, HostTextEncoder } from "./text.ts";
+import { HostTextDecoder, HostTextEncoder } from "./text-encoding.ts";
 import { HostUrl, HostUrlSearchParams } from "./url.ts";
 import {
   HostBlob,
@@ -219,20 +217,49 @@ const nativeGlobal: typeof globalThis = new Function("return this")();
 
 // The global object of QML is read-only. This object holds the added names, and it reads every other name from the global object.
 // `navigator` is only here, and not a name of its own. A package that finds `typeof navigator` takes the path for a browser. Better Auth, for example, then reads `navigator.onLine` and thinks that there is no connection.
-const hostGlobal = Object.assign(Object.create(nativeGlobal), {
-  crypto: hostCrypto,
-  navigator: hostNavigator,
-});
+const hostGlobal = Object.create(
+  nativeGlobal,
+  Object.getOwnPropertyDescriptors({
+    crypto: hostCrypto,
+    navigator: hostNavigator,
+    // The ones of the engine are slow, and its WeakMap can stop the app.
+    Map,
+    Set,
+    WeakMap,
+    WeakSet,
+  }),
+);
 
 // Qt 5.15 has no BigInt, and some packages call `BigInt()` when they load. This function gives a plain number, so a value above 2^53 is wrong. Code that needs real BigInt arithmetic, such as Ed25519, gives wrong results here.
 const HostBigInt = (value: string | number | boolean) => Number(value);
 
-// The package reads `globalThis` when it loads, so it loads at the first call, after this file. Its default export calls the `structuredClone` of the platform when it finds one, and the build gives it this function.
-function hostStructuredClone<Value>(value: Value): Value {
-  const { deserialize, serialize }: typeof import("@ungap/structured-clone") =
-    require("@ungap/structured-clone");
+// The package makes an `Error` when it loads, so it loads at the first use, after this file.
+const loadBase64 = (): typeof import("base-64") => require("base-64");
 
-  return deserialize(serialize(value));
+const decodeBase64 = (text: string) => loadBase64().decode(text);
+
+const encodeBase64 = (text: string) => loadBase64().encode(text);
+
+// The `Object.keys` of QML calls each getter of the object, and then the clone reads it a second time. In Qt 5.15.2, `propertyIsEnumerable` stops the app on some proxies.
+const listKeys = (source: object) =>
+  Object.getOwnPropertyNames(source).filter(
+    (name) => Reflect.getOwnPropertyDescriptor(source, name)?.enumerable,
+  );
+
+let cloneValue: typeof structuredClone | undefined;
+
+// The package reads `globalThis` when it loads, so it loads at the first call, after this file. Its `stable` file would also bring other `Map` and `Set` classes than the ones of the app. It takes a function from `path` before it takes the one of the engine.
+function hostStructuredClone<Value>(value: Value): Value {
+  if (cloneValue === undefined) {
+    const path: typeof import("core-js-pure/internals/path") = require("core-js-pure/internals/path");
+
+    path.Object = { ...path.Object, keys: listKeys };
+    require("core-js-pure/modules/web.dom-exception.constructor");
+    require("core-js-pure/modules/web.structured-clone");
+    cloneValue = path.structuredClone;
+  }
+
+  return cloneValue(value);
 }
 
 const NativeError = Error;
@@ -264,8 +291,8 @@ export {
   HostAbortSignal as AbortSignal,
   HostBigInt as BigInt,
   HostBlob as Blob,
-  atobPolyfill as atob,
-  btoaPolyfill as btoa,
+  decodeBase64 as atob,
+  encodeBase64 as btoa,
   HostError as Error,
   HostHeaders as Headers,
   HostIntl as Intl,

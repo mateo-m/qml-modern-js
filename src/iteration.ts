@@ -40,30 +40,14 @@ function createListCall(source: types.Expression) {
   return createCall("hostListItems", source);
 }
 
-function isGeneratorCall(path: NodePath<types.ForOfStatement | types.ForInStatement>) {
-  const { right } = path.node;
-
-  if (!types.isCallExpression(right) || !types.isIdentifier(right.callee)) return false;
-  const made = path.scope.getBinding(right.callee.name)?.path.node;
-  const value = types.isVariableDeclarator(made) ? made.init : made;
-
-  return types.isFunction(value) && "generator" in value && value.generator;
-}
-
-// A parser on `moo` starts a loop on its lexer inside a loop on the same lexer. With a list of all the tokens, the inner loop would get none.
-const isLexer = ({ node }: NodePath<types.ForOfStatement | types.ForInStatement>) =>
-  types.isMemberExpression(node.right) &&
-  types.isThisExpression(node.right.object) &&
-  types.isIdentifier(node.right.property, { name: "lexer" });
-
 function convertLoop(path: NodePath<types.ForOfStatement | types.ForInStatement>) {
-  if (isGeneratorCall(path) || isLexer(path)) return;
-
   const { left, right, body } = path.node;
   const index = path.scope.generateUidIdentifier("index");
   const items = path.scope.generateUidIdentifier("items");
   const item = types.memberExpression(items, index, true);
   const [declared] = types.isVariableDeclaration(left) ? left.declarations : [];
+  const list = types.isForInStatement(path.node) ? createCall("hostListNames", right) : createListCall(right);
+  const isOpen = types.isForOfStatement(path.node) && types.isCallExpression(list);
   let first: types.Statement = types.emptyStatement();
 
   if (!types.isVariableDeclaration(left)) {
@@ -72,20 +56,38 @@ function convertLoop(path: NodePath<types.ForOfStatement | types.ForInStatement>
     first = types.variableDeclaration(left.kind, [types.variableDeclarator(declared.id, item)]);
   }
 
+  if (isOpen) list.arguments.push(types.booleanLiteral(true));
+
   path.replaceWith(
     types.forStatement(
       types.variableDeclaration("var", [
         types.variableDeclarator(index, types.numericLiteral(0)),
-        types.variableDeclarator(
-          items,
-          types.isForInStatement(path.node)
-            ? createCall("hostListNames", right)
-            : createListCall(right),
-        ),
+        types.variableDeclarator(items, list),
       ]),
       types.binaryExpression("<", index, types.memberExpression(items, types.identifier("length"))),
       types.assignmentExpression("+=", index, types.numericLiteral(1)),
       types.blockStatement([first, body]),
+    ),
+  );
+
+  if (!isOpen) return;
+
+  let loop: NodePath = path;
+
+  // `continue` can name a loop only when the label is directly before it.
+  while (loop.parentPath?.isLabeledStatement()) loop = loop.parentPath;
+
+  const { node } = loop;
+
+  if (!types.isStatement(node)) return;
+
+  const close = types.callExpression(types.identifier("hostCloseItems"), [items]);
+
+  loop.replaceWith(
+    types.tryStatement(
+      types.blockStatement([node]),
+      null,
+      types.blockStatement([types.expressionStatement(close)]),
     ),
   );
 }

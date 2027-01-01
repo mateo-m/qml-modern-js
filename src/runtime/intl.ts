@@ -133,7 +133,14 @@ class HostListFormat {
     this.#comma = fields.type === "unit" && fields.style === "narrow" ? " " : ", ";
   }
 
-  format(parts: readonly string[]) {
+  format(list: Iterable<string> = []) {
+    const parts: string[] = [];
+
+    for (const part of list) {
+      if (typeof part !== "string") throw new TypeError("A list for ListFormat has only strings.");
+      parts.push(part);
+    }
+
     const last = parts.at(-1);
 
     if (last === undefined || parts.length === 1) return last ?? "";

@@ -62,11 +62,22 @@ export function createQmlClosurePlugin() {
       Program: {
         exit(program) {
           program.scope.crawl();
+
+          const evals: NodePath[] = [];
+
+          program.traverse({
+            CallExpression(path) {
+              if (path.get("callee").isIdentifier({ name: "eval" })) evals.push(path);
+            },
+          });
           program.traverse({
             Scopable(path) {
               const isInLoop = path.findParent((parent) => parent.isLoop() || parent.isFunction());
 
               if (!path.isBlockStatement() || !isInLoop?.isLoop()) return;
+
+              // The text of an `eval` can change each name that it sees.
+              if (evals.some((call) => call.isDescendant(path))) return;
 
               for (const [name, binding] of Object.entries(path.scope.bindings)) {
                 if (binding.scope.block === path.node) narrowBinding(name, binding);
