@@ -1,3 +1,4 @@
+import { createLazyObject } from "qml-modern-js/runtime";
 import * as z from "zod";
 
 class Counter {
@@ -213,6 +214,7 @@ export const checks: Readonly<Record<string, () => unknown>> = {
     new Intl.NumberFormat("en", { minimumFractionDigits: 1 }).format(8),
     new Intl.Locale("zh-TW").maximize().script,
     new Intl.ListFormat("en", { type: "unit" }).format(["a", "b"]),
+    new Intl.ListFormat("en").format(["a", "b", "c"]),
   ],
   "text and bytes": () => [
     [...new TextEncoder().encode("aé€😀")],
@@ -220,6 +222,43 @@ export const checks: Readonly<Record<string, () => unknown>> = {
     btoa("abc"),
     atob("YWJj"),
   ],
+  "text from the codes in a typed array": () =>
+    String.fromCharCode.apply(null, new Uint8Array([72, 105]) as unknown as number[]),
+  "base64 as the platform reads it": () =>
+    ["YQ", " Y Q = = ", "a", "YQ=", "*", "/+8="].map((text) => {
+      try {
+        return atob(text);
+      } catch {
+        return null;
+      }
+    }),
+  "the names of an object with a getter": () => {
+    const seen: string[] = [];
+
+    const box = {
+      name: "box",
+      get size() {
+        seen.push("getter");
+
+        return 1;
+      },
+    };
+
+    for (const name in box) seen.push(name);
+
+    return seen;
+  },
+  "functions that a loop makes in one of its rounds": () => {
+    const reads: (() => string)[] = [];
+
+    for (const name of ["a", "b", "c"]) {
+      const text = name + name;
+
+      if (name !== "b") reads.push(() => text);
+    }
+
+    return reads.map((read) => read());
+  },
   "errors with a new name": () => {
     const error = new Error("first");
 
@@ -260,6 +299,31 @@ export const checks: Readonly<Record<string, () => unknown>> = {
     copy.items.push(2);
 
     return [list, copy, typeof globalThis.crypto.getRandomValues, typeof globalThis.navigator.userAgent];
+  },
+  "structuredClone keeps the types of its values": () => {
+    const source = {
+      map: new Map([["a", new Set([1, 2])]]),
+      date: new Date(5),
+      bytes: new Uint8Array([1, 2]),
+      pattern: /a\/b/gi,
+      error: new TypeError("bad"),
+      none: undefined,
+      self: undefined as unknown,
+    };
+
+    source.self = source;
+
+    const copy = structuredClone(source);
+
+    return [
+      copy !== source && copy.self === copy,
+      copy.map instanceof Map && copy.map.get("a")?.has(2),
+      copy.date instanceof Date && copy.date.getTime(),
+      copy.bytes instanceof Uint8Array && copy.bytes[1],
+      copy.pattern.test("A/B"),
+      copy.error instanceof TypeError && copy.error.message,
+      "none" in copy,
+    ];
   },
   "random bytes": () => {
     const bytes = crypto.getRandomValues(new Uint8Array(32));
@@ -450,6 +514,37 @@ export const checks: Readonly<Record<string, () => unknown>> = {
       byName: { ada: { name: "Ada", role: "writer", born: "1815-12-10" } },
       kind: { type: "many", values: ["a", true] },
     }),
+  "a compiled Zod schema reads a list": () => {
+    const schema = z.compile(
+      z.array(z.object({ id: z.number(), name: z.string().optional(), on: z.boolean().default(true) })),
+    );
+
+    return [
+      schema.parse([{ id: 1 }, { id: 2, name: "two", on: false }]),
+      schema.safeParse([{ id: "1" }]).error?.issues,
+    ];
+  },
+  "a lazy Zod schema works alone and in other schemas": () => {
+    let made = 0;
+
+    const nameSchema = createLazyObject(() => {
+      made += 1;
+
+      return z.object({ name: z.string().min(1) });
+    });
+
+    const listSchema = createLazyObject(() => z.array(nameSchema.extend({ age: z.number().optional() })));
+    const before = made;
+
+    return [
+      before,
+      listSchema.parse([{ name: "Ada", age: 36 }, { name: "Bo" }]),
+      nameSchema.safeParse({ name: "" }).error?.issues,
+      z.object({ first: nameSchema, rest: z.array(nameSchema).default([]) }).parse({ first: { name: "Cy" } }),
+      nameSchema instanceof z.ZodObject,
+      made,
+    ];
+  },
   "Zod names each problem": () =>
     readTree({
       users: [{ name: "", age: 1.5, site: "bad" }, { tags: "x" }],

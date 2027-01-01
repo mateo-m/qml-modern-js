@@ -7,7 +7,7 @@ QML has its own JavaScript engine. In Qt 5.15 it knows about ES2016 and has seve
 - **Current syntax.** Private fields, `async` code, optional chaining and more.
 - **npm packages.** The build puts them in the same file.
 - **Missing parts included.** `URL`, `Intl`, `TextDecoder`, timers and requests.
-- **Zod that is fast enough.** The build changes the parts of Zod that are slow in this engine.
+- **Standard polyfills.** `core-js-pure`, `js-base64` and `@ungap/structured-clone`, and own code only where the engine needs it.
 - **Tested in the real engine.** The tests run the output in Qt 5.15 and Qt 6.
 
 ```ts

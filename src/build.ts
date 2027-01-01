@@ -5,11 +5,11 @@ import { transformAsync } from "@babel/core";
 import { build } from "esbuild";
 import type { BuildOptions, BuildResult, Plugin } from "esbuild";
 
+import { createQmlClosurePlugin } from "./closures.ts";
 import { createDisplayNames, createScripts } from "./display-names.ts";
 import { createQmlDeclarationsPlugin } from "./declarations.ts";
 import { createQmlIterationPlugin } from "./iteration.ts";
 import { createQmlSyntaxPlugin } from "./syntax.ts";
-import { createZodPlugins, zodGuard } from "./zod.ts";
 
 const packageFolder = join(import.meta.dirname, "..");
 
@@ -28,13 +28,6 @@ export type QmlBuild = {
   readonly entry: string;
   /** The `.mjs` file to write. */
   readonly outfile: string;
-  /** Give this when the app uses Zod. */
-  readonly zod?:
-    | {
-        /** The source files whose Zod schemas are created at their first use. esbuild tests it on the full path, with the RegExp syntax of Go. */
-        readonly schemaFiles?: RegExp | undefined;
-      }
-    | undefined;
   /** More esbuild plugins for the first step. They run before the plugins of this package. */
   readonly plugins?: readonly Plugin[] | undefined;
   readonly alias?: Readonly<Record<string, string>> | undefined;
@@ -54,31 +47,14 @@ function readCode(result: BuildResult) {
 export async function buildForQml({
   entry,
   outfile,
-  zod,
   plugins = [],
   alias = {},
   define = {},
   bundle = build,
 }: QmlBuild) {
-  const zodSetup = findRuntimeFile("zod");
-
-  const zodPlugins =
-    zod === undefined
-      ? [zodGuard]
-      : createZodPlugins({
-          entry: resolve(entry),
-          setupFile: zodSetup,
-          lazyModule: findRuntimeFile("lazy-schema"),
-          schemaFiles: zod.schemaFiles,
-        });
-
   const bundled = await bundle({
     entryPoints: [resolve(entry)],
-    inject: [
-      findRuntimeFile("builtins"),
-      ...(zod === undefined ? [] : [zodSetup]),
-      findRuntimeFile("globals"),
-    ],
+    inject: ["builtins", "globals"].map(findRuntimeFile),
     write: false,
     outfile,
     bundle: true,
@@ -121,7 +97,6 @@ export async function buildForQml({
     },
     plugins: [
       ...plugins,
-      ...zodPlugins,
       {
         name: "core-js-without-weak-map",
         // With this answer, the URL parser of core-js keeps its data on the object. Without it, the parser uses the WeakMap of Qt 5.15, which stops the app.
@@ -159,6 +134,7 @@ export async function buildForQml({
       "@babel/plugin-transform-unicode-regex",
       "@babel/plugin-transform-named-capturing-groups-regex",
       "@babel/plugin-transform-dotall-regex",
+      createQmlClosurePlugin(),
     ],
   });
 

@@ -86,10 +86,7 @@ try {
 
   cpSync(join(appFolder, "app"), join(testFolder, "example"), { recursive: true });
   cpSync(join(appFolder, "app"), join(testFolder, "checks"), { recursive: true });
-  await run(
-    ["bun", "x", "qml-modern-js", "checks/core.ts", checksCore, "--schema-files", "checks\\.ts$"],
-    appFolder,
-  );
+  await run(["bun", "x", "qml-modern-js", "checks/core.ts", checksCore], appFolder);
   await run(["bun", "x", "qml-modern-js", "core.ts", "core.mjs"], plainFolder);
 
   const values: Record<string, unknown> = {};

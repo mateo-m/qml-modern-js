@@ -29,13 +29,21 @@
       "PySide6"
     ],
     "npm": [
-      "moo"
+      "abort-controller",
+      "abortcontroller-polyfill",
+      "babel-plugin-polyfill-corejs3",
+      "js-base64",
+      "moo",
+      "whatwg-fetch"
     ],
     "regular expressions": [
       "$1"
     ],
     "Zod": [
-      "z.fromJSONSchema"
+      "z.compile",
+      "z.config",
+      "zod/mini",
+      "jitless"
     ]
   },
   "examples": {

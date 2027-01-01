@@ -4,22 +4,15 @@ import { parseArgs } from "node:util";
 
 import { buildForQml } from "./build.ts";
 
-const USAGE = `Usage: qml-modern-js <entry> <outfile> [--zod] [--schema-files <pattern>]
+const USAGE = `Usage: qml-modern-js <entry> <outfile>
 
-  entry            The TypeScript or JavaScript file that starts the app
-  outfile          The .mjs file to write
-  --zod            The app uses Zod 4.4
-  --schema-files   Create the Zod schemas of these source files at their first use.
-                   A regular expression for the full path. It implies --zod.`;
+  entry     The TypeScript or JavaScript file that starts the app
+  outfile   The .mjs file to write`;
 
 try {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: {
-      help: { type: "boolean", short: "h" },
-      zod: { type: "boolean" },
-      "schema-files": { type: "string" },
-    },
+    options: { help: { type: "boolean", short: "h" } },
   });
 
   const [entry, outfile, ...others] = positionals;
@@ -29,11 +22,7 @@ try {
   } else if (entry === undefined || outfile === undefined || others.length > 0) {
     throw new Error(USAGE);
   } else {
-    const pattern = values["schema-files"];
-    const schemaFiles = pattern === undefined ? undefined : new RegExp(pattern);
-    const usesZod = values.zod === true || schemaFiles !== undefined;
-
-    await buildForQml({ entry, outfile, zod: usesZod ? { schemaFiles } : undefined });
+    await buildForQml({ entry, outfile });
     console.info(`Wrote ${outfile} (${Math.ceil(statSync(outfile).size / 1024)} KB)`);
   }
 } catch (error) {
