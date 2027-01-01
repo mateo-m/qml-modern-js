@@ -18,15 +18,18 @@ type AbortEvent = {
   readonly currentTarget: HostAbortSignal;
 };
 
-type AbortListener = (this: HostAbortSignal, event: AbortEvent) => void;
+type AbortHandler = (this: HostAbortSignal, event: AbortEvent) => void;
+
+type AbortListener = AbortHandler | { readonly handleEvent: (event: AbortEvent) => void };
 
 type AbortReason = Error;
 
 class HostAbortSignal {
   aborted = false;
   reason: AbortReason | undefined = undefined;
-  onabort: AbortListener | null = null;
+  #onabort: AbortHandler | null = null;
   readonly #listeners = new Set<AbortListener>();
+  readonly #runOnabort: AbortHandler = (event) => this.#onabort?.call(this, event);
 
   static abort(reason?: AbortReason) {
     const signal = new HostAbortSignal();
@@ -62,6 +65,18 @@ class HostAbortSignal {
     return "AbortSignal";
   }
 
+  get onabort() {
+    return this.#onabort;
+  }
+
+  // As on the web, the handler runs in the order in which the app added it.
+  set onabort(handler: AbortHandler | null) {
+    this.#onabort = handler;
+
+    if (handler) this.#listeners.add(this.#runOnabort);
+    else this.#listeners.delete(this.#runOnabort);
+  }
+
   addEventListener(type: string, listener: AbortListener) {
     if (type === "abort") this.#listeners.add(listener);
   }
@@ -80,17 +95,21 @@ class HostAbortSignal {
     this.aborted = true;
     this.reason = reason === undefined ? createAbortError("AbortError") : reason;
     const event: AbortEvent = { type: "abort", target: this, currentTarget: this };
-    const listeners = [...(this.onabort ? [this.onabort] : []), ...this.#listeners];
-    this.#listeners.clear();
 
-    for (const listener of listeners) {
+    for (const listener of [...this.#listeners]) {
+      // A listener can remove a later one.
+      if (!this.#listeners.has(listener)) continue;
+
       // As on the web, an error in one listener stops neither the others nor the code that aborts.
       try {
-        listener.call(this, event);
+        if (typeof listener === "function") listener.call(this, event);
+        else listener.handleEvent(event);
       } catch (error) {
         console.error(error);
       }
     }
+
+    this.#listeners.clear();
   }
 }
 

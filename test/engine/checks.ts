@@ -341,6 +341,24 @@ export const checks: Readonly<Record<string, () => unknown>> = {
 
     return seen;
   },
+  "the listeners of an AbortSignal run in their order, and a removed one does not run": () => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const seen: string[] = [];
+    const removed = () => seen.push("removed");
+
+    signal.addEventListener("abort", () => {
+      seen.push("first");
+      signal.removeEventListener("abort", removed);
+    });
+    signal.addEventListener("abort", removed);
+    signal.onabort = () => seen.push("old onabort");
+    signal.addEventListener("abort", { handleEvent: (event) => seen.push(event.type) });
+    signal.onabort = () => seen.push("onabort");
+    controller.abort();
+
+    return seen;
+  },
   "the name of an AbortSignal": () => String(new AbortController().signal),
   "a timer that stops": async () => {
     let runs = 0;
