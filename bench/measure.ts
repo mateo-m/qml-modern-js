@@ -1,55 +1,113 @@
-/** The time of the fastest of three rounds, in milliseconds. */
-export function measure(run: () => void) {
+// `Date.now` counts whole milliseconds, so a short operation runs again until its sum is long enough.
+const SAMPLE_MS = 20;
+
+/** The time of one call of `run` in milliseconds, in the fastest of three samples. Each call gets a new input, and its preparation is not in the time. */
+export function measure<Input>(run: (input: Input) => void, prepare: () => Input) {
   let best = Number.POSITIVE_INFINITY;
 
-  for (let round = 0; round < 3; round += 1) {
-    const start = Date.now();
+  for (let sample = 0; sample < 3; sample += 1) {
+    let total = 0;
+    let count = 0;
 
-    run();
-    best = Math.min(best, Date.now() - start);
+    while (total < SAMPLE_MS) {
+      const input = prepare();
+      const start = Date.now();
+
+      run(input);
+      total += Date.now() - start;
+      count += 1;
+    }
+
+    best = Math.min(best, total / count);
   }
 
   return best;
 }
 
+export const measureCall = (run: () => void) => measure(run, () => undefined);
+
 export const repeat = (count: number, run: (index: number) => void) =>
-  measure(() => {
+  measureCall(() => {
     for (let index = 0; index < count; index += 1) run(index);
   });
 
-type Collection = {
-  has: (key: never) => boolean;
-  get: (key: never) => unknown;
-  set: (key: never, value: number) => unknown;
+type Kit<Collection, Key> = {
+  readonly make: () => Collection;
+  readonly makeKey: (index: number) => Key;
+  readonly write: (collection: Collection, key: Key) => void;
+  readonly read: (collection: Collection, key: Key) => void;
 };
 
-/** Writes 3,000 keys, and reads each one ten times. */
-export function measureKeys(make: () => Collection, keys: readonly unknown[]) {
-  const map = make();
-
-  const write = measure(() => {
-    for (let index = 0; index < keys.length; index += 1) map.set(keys[index] as never, index);
+export function measureKeys<Collection, Key>({ make, makeKey, write, read }: Kit<Collection, Key>) {
+  // A collection can keep a mark on its keys, so each one gets new keys.
+  const prepare = () => ({
+    collection: make(),
+    keys: Array.from({ length: 3000 }, (_, index) => makeKey(index)),
   });
 
-  const read = repeat(10 * keys.length, (index) => {
-    const key = keys[index % keys.length] as never;
+  const fill = ({ collection, keys }: ReturnType<typeof prepare>) => {
+    for (let index = 0; index < keys.length; index += 1) write(collection, keys[index] as Key);
+  };
 
-    if (map.has(key)) map.get(key);
-  });
+  const full = prepare();
 
-  return { "write 3,000 keys": write, "30,000 reads": read };
+  fill(full);
+
+  return {
+    "write 3,000 new keys": measure(fill, prepare),
+    "find 30,000 keys": repeat(30_000, (index) => {
+      read(full.collection, full.keys[index % 3000] as Key);
+    }),
+  };
 }
 
-export const textKeys = Array.from({ length: 3000 }, (_, index) => `key ${index}`);
+type AnyMap<Key> = {
+  has: (key: Key) => boolean;
+  get: (key: Key) => unknown;
+  set: (key: Key, value: number) => unknown;
+};
 
-export const objectKeys = Array.from({ length: 3000 }, (_, index) => ({ index }));
+const measurePairs = <Key>(make: () => AnyMap<Key>, makeKey: (index: number) => Key) =>
+  measureKeys({
+    make,
+    makeKey,
+    write: (map, key) => void map.set(key, 1),
+    // One `has` and one `get` for each key.
+    read: (map, key) => void (map.has(key) && map.get(key)),
+  });
 
-export const records = Array.from({ length: 5000 }, (_, index) => ({
-  id: index,
-  name: `row ${index}`,
-  tags: ["a", "b"],
-  on: index % 2 === 0,
-}));
+export const measureMap = (make: () => AnyMap<string>) =>
+  measurePairs(make, (index) => `key ${index}`);
+
+export const measureWeakMap = (make: () => AnyMap<object>) =>
+  measurePairs(make, (index) => ({ index }));
+
+type AnySet = { has: (key: string) => boolean; add: (key: string) => unknown };
+
+export const measureSet = (make: () => AnySet) =>
+  measureKeys({
+    make,
+    makeKey: (index) => `key ${index}`,
+    write: (set, key) => void set.add(key),
+    read: (set, key) => void set.has(key),
+  });
+
+const makeRecords = (length: number) =>
+  Array.from({ length }, (_, index) => ({
+    id: index,
+    name: `row ${index}`,
+    tags: ["a", "b"],
+    on: index % 2 === 0,
+  }));
+
+export const measureClone = (clone: (value: unknown) => unknown) =>
+  Object.fromEntries(
+    [100, 1000, 5000, 10_000].map((length) => {
+      const records = makeRecords(length);
+
+      return [`${length} records`, measureCall(() => clone(records))];
+    }),
+  );
 
 const ASCII = "abcdefghij".repeat(10_000);
 
@@ -67,8 +125,8 @@ export function measureText({ encoder, decoder }: TextKit) {
 
   return {
     "5,000 short round trips": repeat(5000, () => decoder.decode(encoder.encode(SHORT))),
-    "encode 90,000 letters": measure(() => encoder.encode(WORLD)),
-    "decode 90,000 letters": measure(() => decoder.decode(bytes)),
+    "encode 90,000 letters": measureCall(() => encoder.encode(WORLD)),
+    "decode 90,000 letters": measureCall(() => decoder.decode(bytes)),
   };
 }
 
@@ -78,8 +136,8 @@ export function measureBase64({ encode, decode }: Base64Kit) {
   const coded = encode(ASCII);
 
   return {
-    "encode 100,000 letters": measure(() => encode(ASCII)),
-    "decode 100,000 letters": measure(() => decode(coded)),
+    "encode 100,000 letters": measureCall(() => encode(ASCII)),
+    "decode 100,000 letters": measureCall(() => decode(coded)),
     "5,000 short round trips": repeat(5000, () => decode(encode("user:password"))),
   };
 }

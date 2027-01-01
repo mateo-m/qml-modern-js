@@ -29,8 +29,8 @@ def read(path):
     return (None, result.toString()) if result.isError() else ({"load": load, **json.loads(result.toString())}, None)
 
 
-for line in sys.stdin:
-    path = pathlib.Path(line.strip())
+for file in sys.stdin.read().splitlines():
+    path = pathlib.Path(file)
     best = {}
 
     for _ in range(5):
@@ -40,4 +40,4 @@ for line in sys.stdin:
             best = {"error": error}
             break
         best = {name: min(value, best.get(name, value)) for name, value in times.items()}
-    print(json.dumps({"qt": qVersion(), "times": best}), flush=True)
+    print(json.dumps({"file": file, "qt": qVersion(), "times": best}), flush=True)

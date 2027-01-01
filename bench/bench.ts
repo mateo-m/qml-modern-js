@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { buildForQml } from "../src/index.ts";
 import { rows } from "./rows.ts";
 
-type Answer = { readonly qt: string; readonly times: Readonly<Record<string, number | string>> };
+type Times = Readonly<Record<string, number | string>>;
+
+type Answer = { readonly file: string; readonly qt: string; readonly times: Times };
 
 // In this folder, an entry finds the packages of bench/package.json.
 const folder = join(import.meta.dirname, "out");
@@ -18,6 +20,7 @@ const engines = [
   { version: "6", python: process.env.QT6_PYTHON },
 ].flatMap(({ version, python }) => (python === undefined ? [] : [{ version, python }]));
 
+if (chosen.length === 0) throw new Error(`No row has "${filter}" in its name.`);
 if (engines.length === 0) throw new Error("Set QT5_PYTHON or QT6_PYTHON, as for test:engine.");
 
 rmSync(folder, { recursive: true, force: true });
@@ -38,7 +41,7 @@ for (const outfile of files) {
   sizes.push(Buffer.byteLength(await buildForQml({ entry: outfile.replace(/mjs$/, "ts"), outfile })));
 }
 
-const answers: Answer[][] = [];
+const answers: ReadonlyMap<string, Answer>[] = [];
 
 // One engine at a time, so that they do not take the processor from each other.
 for (const { version, python } of engines) {
@@ -48,17 +51,26 @@ for (const { version, python } of engines) {
     stderr: "inherit",
   });
 
-  answers.push(child.stdout.toString().trim().split("\n").map((line): Answer => JSON.parse(line)));
+  if (!child.success) throw new Error(`The run in Qt ${version} ended with ${child.signalCode ?? child.exitCode}.`);
+
+  const lines = child.stdout.toString().trim().split("\n");
+  const list = lines.map((line): Answer => JSON.parse(line));
+  const byFile = new Map(list.map((answer) => [answer.file, answer]));
+  const missing = files.filter((file) => !byFile.has(file));
+
+  if (missing.length > 0) throw new Error(`Qt ${version} gave no result for ${missing.join(", ")}.`);
+
+  answers.push(byFile);
 }
 
 const show = (time: number | string | undefined) =>
   typeof time === "number" ? time.toFixed(time < 10 ? 1 : 0) : (time ?? "-");
 
-console.info(`| Row | Size | Measure | ${answers.map((list) => `Qt ${list[0]?.qt}`).join(" | ")} |`);
+console.info(`| Row | Size | Measure | ${answers.map((byFile) => `Qt ${byFile.get(files[0] ?? "")?.qt}`).join(" | ")} |`);
 console.info(`| --- | --- | --- |${" --- |".repeat(answers.length)}`);
 
 for (const [index, [name]] of chosen.entries()) {
-  const times = answers.map((list) => list[index]?.times ?? {});
+  const times = answers.map((byFile) => byFile.get(files[index] ?? "")?.times ?? {});
 
   for (const measure of new Set(times.flatMap((time) => Object.keys(time)))) {
     const size = `${Math.round((sizes[index] ?? 0) / 1024)} KB`;

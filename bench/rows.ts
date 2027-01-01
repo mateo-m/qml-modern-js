@@ -8,6 +8,7 @@ const SCHEMA = "z.object({ id: z.number(), name: z.string().min(1), tags: z.arra
 
 const PARSE = "schema.parse({ name: ' Ada ', age: 36, tags: ['a'] })";
 
+// Only the first use of a schema is slow, so each new engine gives one sample of it.
 const FIRST_USE = `
   const schemas = Array.from({ length: 60 }, () => z.object({ id: z.number(), name: z.string(), on: z.boolean() }));
   export const run = () => {
@@ -15,6 +16,14 @@ const FIRST_USE = `
     for (const schema of schemas) schema.parse({ id: 1, name: "a", on: true });
     return { "first use of 60 schemas": Date.now() - start };
   };
+`;
+
+// The small parser of this package reads the first address, and `core-js-pure` the second one.
+const URL_MEASURES = `
+  const measureUrl = (read) => ({
+    "1,000 plain addresses": repeat(1000, (index) => read("https://example.org/a/" + index + "?x=1").host),
+    "1,000 addresses with an accent": repeat(1000, (index) => read("https://é.example.org/a/" + index + "?x=1").host),
+  });
 `;
 
 const CORE_JS_METHODS = [
@@ -41,16 +50,14 @@ export const rows: Readonly<Record<string, string>> = {
   "zod: first use": `import * as z from "zod"; ${FIRST_USE}`,
   "zod: first use with jitless": `import "../jitless.ts"; import * as z from "zod"; ${FIRST_USE}`,
   "zod: a list with jitless": `
-    import "../jitless.ts"; import * as z from "zod"; import { measure } from "../measure.ts"; ${ZOD_ROWS}
+    import "../jitless.ts"; import * as z from "zod"; import { measureCall } from "../measure.ts"; ${ZOD_ROWS}
     export const run = () => {
       const items = getItems();
-      const start = Date.now();
       const compiled = z.compile(list);
-      const compile = Date.now() - start;
       return {
-        "parse 20,000 records": measure(() => list.parse(items)),
-        "compile": compile,
-        "parse with z.compile": measure(() => compiled.parse(items)),
+        "parse 20,000 records": measureCall(() => list.parse(items)),
+        "compile": measureCall(() => z.compile(list)),
+        "parse with z.compile": measureCall(() => compiled.parse(items)),
       };
     };`,
   "zod: 500 schemas at the start": `
@@ -63,24 +70,30 @@ export const rows: Readonly<Record<string, string>> = {
     export const run = () => ({});`,
 
   "Map: qml-modern-js": `
-    import { measureKeys, textKeys } from "../measure.ts";
-    export const run = () => measureKeys(() => new Map(), textKeys);`,
+    import { measureMap } from "../measure.ts";
+    export const run = () => measureMap(() => new Map());`,
   "Map: core-js-pure": `
-    import Other from "core-js-pure/stable/map"; import { measureKeys, textKeys } from "../measure.ts";
-    export const run = () => measureKeys(() => new Other(), textKeys);`,
+    import Other from "core-js-pure/stable/map"; import { measureMap } from "../measure.ts";
+    export const run = () => measureMap(() => new Other());`,
+  "Set: qml-modern-js": `
+    import { measureSet } from "../measure.ts";
+    export const run = () => measureSet(() => new Set());`,
+  "Set: core-js-pure": `
+    import Other from "core-js-pure/stable/set"; import { measureSet } from "../measure.ts";
+    export const run = () => measureSet(() => new Other());`,
   "WeakMap: qml-modern-js": `
-    import { measureKeys, objectKeys } from "../measure.ts";
-    export const run = () => measureKeys(() => new WeakMap(), objectKeys);`,
+    import { measureWeakMap } from "../measure.ts";
+    export const run = () => measureWeakMap(() => new WeakMap());`,
   "WeakMap: core-js-pure": `
-    import Other from "core-js-pure/stable/weak-map"; import { measureKeys, objectKeys } from "../measure.ts";
-    export const run = () => measureKeys(() => new Other(), objectKeys);`,
+    import Other from "core-js-pure/stable/weak-map"; import { measureWeakMap } from "../measure.ts";
+    export const run = () => measureWeakMap(() => new Other());`,
 
   "URL: qml-modern-js": `
-    import { repeat } from "../measure.ts";
-    export const run = () => ({ "1,000 plain addresses": repeat(1000, (index) => new URL("https://example.org/a/" + index + "?x=1").host) });`,
+    import { repeat } from "../measure.ts"; ${URL_MEASURES}
+    export const run = () => measureUrl((address) => new URL(address));`,
   "URL: core-js-pure": `
-    import Other from "core-js-pure/stable/url"; import { repeat } from "../measure.ts";
-    export const run = () => ({ "1,000 plain addresses": repeat(1000, (index) => new Other("https://example.org/a/" + index + "?x=1").host) });`,
+    import Other from "core-js-pure/stable/url"; import { repeat } from "../measure.ts"; ${URL_MEASURES}
+    export const run = () => measureUrl((address) => new Other(address));`,
   "URLSearchParams: qml-modern-js": `
     import { repeat } from "../measure.ts";
     export const run = () => ({ "1,000 queries": repeat(1000, () => new URLSearchParams("a=1&b=two+words&c=%C3%A9").get("c")) });`,
@@ -117,18 +130,21 @@ export const rows: Readonly<Record<string, string>> = {
     import decode from "core-js-pure/stable/atob"; import encode from "core-js-pure/stable/btoa"; import { measureBase64 } from "../measure.ts";
     export const run = () => measureBase64({ encode, decode });`,
 
-  "clone: qml-modern-js with core-js-pure": `
-    import { measure, records } from "../measure.ts";
-    export const run = () => ({ "5,000 records": measure(() => structuredClone(records)) });`,
+  "clone: qml-modern-js": `
+    import { measureClone } from "../measure.ts";
+    export const run = () => measureClone((value) => structuredClone(value));`,
+  "clone: core-js-pure": `
+    import clone from "core-js-pure/stable/structured-clone"; import { measureClone } from "../measure.ts";
+    export const run = () => measureClone((value) => clone(value));`,
   "clone: @ungap/structured-clone": `
-    import { deserialize, serialize } from "@ungap/structured-clone"; import { measure, records } from "../measure.ts";
-    export const run = () => ({ "5,000 records": measure(() => deserialize(serialize(records))) });`,
+    import { deserialize, serialize } from "@ungap/structured-clone"; import { measureClone } from "../measure.ts";
+    export const run = () => measureClone((value) => deserialize(serialize(value)));`,
   "clone: structured-clone-es": `
-    import { deserialize, serialize } from "structured-clone-es"; import { measure, records } from "../measure.ts";
-    export const run = () => ({ "5,000 records": measure(() => deserialize(serialize(records))) });`,
+    import { deserialize, serialize } from "structured-clone-es"; import { measureClone } from "../measure.ts";
+    export const run = () => measureClone((value) => deserialize(serialize(value)));`,
   "clone: JSON": `
-    import { measure, records } from "../measure.ts";
-    export const run = () => ({ "5,000 records": measure(() => JSON.parse(JSON.stringify(records))) });`,
+    import { measureClone } from "../measure.ts";
+    export const run = () => measureClone((value) => JSON.parse(JSON.stringify(value)));`,
 
   "fetch: whatwg-fetch": `
     import { Headers as Other } from "whatwg-fetch";
