@@ -32,7 +32,6 @@
     "npm": [
       "abort-controller",
       "abortcontroller-polyfill",
-      "babel-plugin-polyfill-corejs3",
       "@ungap/structured-clone",
       "js-base64",
       "structured-clone-es",
@@ -41,6 +40,7 @@
     "browsers": [
       "DataCloneError",
       "InvalidCharacterError",
+      "propertyIsEnumerable",
       "transfer"
     ],
     "qml-modern-js 0.1.0": [
