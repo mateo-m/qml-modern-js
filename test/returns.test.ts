@@ -34,3 +34,12 @@ test("other returns stay as they are", () => {
   ])
     expect(convert(code)).toBe(code);
 });
+
+test("an assignment to `super` gives the value that it wrote", () => {
+  expect(convert("class Box extends Base { read() { const value = super.item = make(); } }")).toBe(
+    "class Box extends Base{read(){var _value;const value=(_value=make(),super.item=_value,_value)}}",
+  );
+  expect(convert("class Box extends Base { read() { super.item = make(); } }")).toBe(
+    "class Box extends Base{read(){super.item=make()}}",
+  );
+});
