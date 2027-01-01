@@ -17,10 +17,9 @@
   "ignore": [
     "test",
     "example",
-    "tools",
+    "tools/check-engine.ts",
+    "tools/qmltestrunner*.py",
     "vendor",
-    "tsconfig.json",
-    "tsconfig.build.json",
     "bunfig.toml",
     "package.json#devDependencies"
   ],
