@@ -852,7 +852,6 @@
     "src/runtime/text.ts#HostTextDecoder": "2e18ca9608d6",
     "src/runtime/text.ts#HostTextDecoder.decode": "c094ac8e7b3f",
     "src/runtime/text.ts#HostTextDecoder.encoding": "e49231d6856e",
-    "src/runtime/text.ts#HostTextEncoder.encoding": "e49231d6856e",
     "src/runtime/text.ts#LATE": "c7dc08a8a955",
     "src/runtime/text.ts#REPLACEMENT": "446f67399f1c",
     "src/runtime/text.ts#decodeBrokenBytes": "d681fce0e8d6",
