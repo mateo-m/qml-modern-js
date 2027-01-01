@@ -1,5 +1,7 @@
+import { atobPolyfill, btoaPolyfill } from "js-base64";
+
 import { HostIntl } from "./intl.ts";
-import { HostTextDecoder, HostTextEncoder, decodeBase64, encodeBase64 } from "./text.ts";
+import { HostTextDecoder, HostTextEncoder } from "./text.ts";
 import { HostUrl, HostUrlSearchParams } from "./url.ts";
 import {
   HostBlob,
@@ -225,12 +227,17 @@ const hostGlobal = Object.assign(Object.create(nativeGlobal), {
 // Qt 5.15 has no BigInt, and some packages call `BigInt()` when they load. This function gives a plain number, so a value above 2^53 is wrong. Code that needs real BigInt arithmetic, such as Ed25519, gives wrong results here.
 const HostBigInt = (value: string | number | boolean) => Number(value);
 
-// This clones JSON data only. A Date or a Map does not keep its type.
-const hostStructuredClone = <Value>(value: Value): Value => JSON.parse(JSON.stringify(value));
+// The package reads `globalThis` when it loads, so it loads at the first call, after this file. Its default export calls the `structuredClone` of the platform when it finds one, and the build gives it this function.
+function hostStructuredClone<Value>(value: Value): Value {
+  const { deserialize, serialize }: typeof import("@ungap/structured-clone") =
+    require("@ungap/structured-clone");
+
+  return deserialize(serialize(value));
+}
 
 const NativeError = Error;
 
-// In Qt 5.15 the name and the message of Error.prototype are read-only, so `error.name = "X"` throws in a module. This class lets each error change them. Zod, for example, changes the message of each error that it makes.
+// In Qt 5.15 the name and the message of Error.prototype are read-only, so `error.name = "X"` throws in a module. This class lets each error change them. A package such as Zod changes the message of each error that it makes.
 class HostError extends NativeError {
   static override [Symbol.hasInstance](value: Error) {
     return this === HostError
@@ -257,8 +264,8 @@ export {
   HostAbortSignal as AbortSignal,
   HostBigInt as BigInt,
   HostBlob as Blob,
-  decodeBase64 as atob,
-  encodeBase64 as btoa,
+  atobPolyfill as atob,
+  btoaPolyfill as btoa,
   HostError as Error,
   HostHeaders as Headers,
   HostIntl as Intl,

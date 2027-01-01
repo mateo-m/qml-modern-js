@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { HostTextDecoder, HostTextEncoder, decodeBase64, encodeBase64 } from "../src/runtime/text.ts";
+import { HostTextDecoder, HostTextEncoder } from "../src/runtime/text.ts";
 
 const BYTES = [
   [],
@@ -61,14 +61,4 @@ test("decodes a text that is longer than one call", () => {
 
 test.each(["", "abc", "é€😀", "a\uD800b"])("encodes text %# as the platform does", (text) => {
   expect([...new HostTextEncoder().encode(text)]).toEqual([...new TextEncoder().encode(text)]);
-});
-
-test.each(["", "a", "ab", "abc", "é"])("converts base64 text %# as the platform does", (text) => {
-  expect(encodeBase64(text)).toBe(btoa(text));
-  expect(decodeBase64(btoa(text))).toBe(text);
-});
-
-test("rejects text that is not base64", () => {
-  expect(() => decodeBase64("a")).toThrow(TypeError);
-  expect(() => encodeBase64("€")).toThrow(TypeError);
 });
