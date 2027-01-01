@@ -30,14 +30,18 @@ export function findMark(key: { readonly [MARK]?: Mark }) {
   return mark?.key === key ? mark : undefined;
 }
 
-/** Gives undefined for a key that cannot hold a mark, such as a frozen object, or a proxy whose target has one. */
+/** Gives undefined for a key that cannot hold a mark, such as a frozen object, or a proxy whose target has one. A trap of a proxy can also throw. */
 export function createMark(key: object) {
-  if (Reflect.getOwnPropertyDescriptor(key, MARK) !== undefined) return undefined;
+  try {
+    if (Reflect.getOwnPropertyDescriptor(key, MARK) !== undefined) return undefined;
 
-  // The `ownKeys` trap of a proxy can leave out only a property that is configurable.
-  return Reflect.defineProperty(key, MARK, { value: new Mark(key), configurable: true })
-    ? findMark(key)
-    : undefined;
+    // The `ownKeys` trap of a proxy can leave out only a property that is configurable.
+    Reflect.defineProperty(key, MARK, { value: new Mark(key), configurable: true });
+
+    return findMark(key);
+  } catch {
+    return undefined;
+  }
 }
 
 const isNotMark = (key: unknown) => key !== MARK;

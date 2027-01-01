@@ -28,3 +28,35 @@ test("copies one object one time, also when 2,000 objects are before it", () => 
   expect(copy[0]).toBe(copy.at(-1) as typeof shared);
   expect(copy[0]).not.toBe(shared);
 });
+
+test("leaves a getter for the cause of an error alone", () => {
+  const error = new Error("outer");
+
+  Object.defineProperty(error, "cause", {
+    get: () => {
+      throw new Error("The cause was read.");
+    },
+  });
+
+  expect((hostStructuredClone(error) as Error).message).toBe("outer");
+});
+
+test("copies the bytes of a buffer, and not with its constructor", () => {
+  class Longer extends ArrayBuffer {
+    constructor(length: number) {
+      super(length + 1);
+    }
+  }
+
+  const bytes = new Uint8Array(new Longer(3));
+
+  bytes.set([1, 2, 3, 4]);
+
+  const copy = hostStructuredClone([bytes.buffer, bytes.subarray(1, 3)]) as [ArrayBuffer, Uint8Array];
+
+  expect(copy[0]).not.toBeInstanceOf(Longer);
+  expect([...new Uint8Array(copy[0])]).toEqual([1, 2, 3, 4]);
+  expect([...copy[1]]).toEqual([2, 3]);
+  expect(copy[1].buffer).toBe(copy[0]);
+  expect(hostStructuredClone(Object.create(ArrayBuffer.prototype))).toEqual({});
+});

@@ -4,6 +4,27 @@ import { Map as HostMap, Set as HostSet } from "../src/runtime/collections.ts";
 
 const FROZEN = Object.freeze({});
 
+/** A proxy that refuses the mark of a collection until `allow` is called. */
+function createShyKey() {
+  let isOpen = false;
+  const refuse = () => {
+    if (!isOpen) throw new Error("No access.");
+  };
+
+  const key = new Proxy(
+    {},
+    {
+      getOwnPropertyDescriptor: (target, name) => {
+        refuse();
+
+        return Reflect.getOwnPropertyDescriptor(target, name);
+      },
+    },
+  );
+
+  return { key, allow: () => (isOpen = true) };
+}
+
 const KEYS = [
   "",
   "a",
@@ -170,4 +191,22 @@ test("has no data in JSON text", () => {
 test("has the name that the platform gives to its own collections", () => {
   expect(String(new HostMap())).toBe("[object Map]");
   expect(String(new HostSet())).toBe("[object Set]");
+});
+
+test("keeps one entry for a proxy that refuses a mark, also when it accepts one later", () => {
+  const { key, allow } = createShyKey();
+  const map = new HostMap([[key, 1]]);
+  const set = new HostSet([key, key]);
+
+  map.set(key, 2);
+  expect([map.size, map.get(key), [...map.values()], set.size]).toEqual([1, 2, [2], 1]);
+
+  allow();
+  new HostSet([key]);
+  map.set(key, 3);
+  expect([map.size, map.get(key), set.has(key), set.add(key).size]).toEqual([1, 3, true, 1]);
+
+  expect([map.delete(key), map.has(key), map.size]).toEqual([true, false, 0]);
+  map.set(key, 4);
+  expect([map.size, map.get(key), [...map.keys()].length]).toEqual([1, 4, 1]);
 });

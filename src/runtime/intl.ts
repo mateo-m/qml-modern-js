@@ -124,9 +124,11 @@ type ListFields = { readonly [Name in keyof typeof LIST_OPTIONS]?: string | unde
 function readListOption(fields: ListFields, name: keyof typeof LIST_OPTIONS) {
   const { [name]: field } = fields;
   const choices: readonly string[] = LIST_OPTIONS[name];
-  const value = field === undefined ? choices[0] : choices.find((choice) => choice === String(field));
+  const value = field === undefined ? choices[0] : String(field);
 
-  if (value === undefined) throw new RangeError(`${String(field)} is not a value of ${name}.`);
+  if (value === undefined || !choices.includes(value)) {
+    throw new RangeError(`${value} is not a value of ${name}.`);
+  }
 
   return value;
 }

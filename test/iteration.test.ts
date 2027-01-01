@@ -172,6 +172,20 @@ test("an array with no items in it still gives its positions", () => {
   ).toBe("[[0,1],[0,1]]");
 });
 
+test("`Array.from` reads a list without an iterator by its positions, and a spread throws", () => {
+  expect(
+    runConverted(`
+      const list = Object.assign([1, 2], { [Symbol.iterator]: undefined });
+      let name;
+      try { [...list]; } catch (error) { ({ name } = error); }
+      return [
+        hostCreateArray(list, (one) => one * 2), name,
+        hostCreateArray(new DataView(new ArrayBuffer(4))),
+      ];
+    `),
+  ).toBe('[[2,4],"TypeError",[]]');
+});
+
 test("a loop can stop a generator that has no end", () => {
   expect(
     runConverted(`

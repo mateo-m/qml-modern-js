@@ -38,3 +38,26 @@ test("does not find the entry of the prototype", () => {
 
   expect(map.has(Object.create(parent))).toBe(false);
 });
+
+test("keeps the value of a proxy that refuses a mark, also when it accepts one later", () => {
+  let isOpen = false;
+  const key = new Proxy(
+    {},
+    {
+      getOwnPropertyDescriptor: (target, name) => {
+        if (!isOpen) throw new Error("No access.");
+
+        return Reflect.getOwnPropertyDescriptor(target, name);
+      },
+    },
+  );
+  const map = new HostWeakMap([[key, 1]]);
+
+  isOpen = true;
+  new HostWeakSet([key]);
+  expect(map.get(key)).toBe(1);
+
+  map.set(key, 2);
+  expect(map.get(key)).toBe(2);
+  expect([map.delete(key), map.has(key), map.get(key)]).toEqual([true, false, undefined]);
+});

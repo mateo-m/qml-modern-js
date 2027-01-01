@@ -36,9 +36,10 @@ type Kit<Collection, Key> = {
   readonly makeKey: (index: number) => Key;
   readonly write: (collection: Collection, key: Key) => void;
   readonly read: (collection: Collection, key: Key) => void;
+  readonly findName: string;
 };
 
-export function measureKeys<Collection, Key>({ make, makeKey, write, read }: Kit<Collection, Key>) {
+export function measureKeys<Collection, Key>({ make, makeKey, write, read, findName }: Kit<Collection, Key>) {
   // A collection can keep a mark on its keys, so each one gets new keys.
   const prepare = () => ({
     collection: make(),
@@ -55,7 +56,7 @@ export function measureKeys<Collection, Key>({ make, makeKey, write, read }: Kit
 
   return {
     "write 3,000 new keys": measure(fill, prepare),
-    "find 30,000 keys": repeat(30_000, (index) => {
+    [findName]: repeat(30_000, (index) => {
       read(full.collection, full.keys[index % 3000] as Key);
     }),
   };
@@ -72,8 +73,8 @@ const measurePairs = <Key>(make: () => AnyMap<Key>, makeKey: (index: number) => 
     make,
     makeKey,
     write: (map, key) => void map.set(key, 1),
-    // One `has` and one `get` for each key.
     read: (map, key) => void (map.has(key) && map.get(key)),
+    findName: "find 30,000 keys with `has` and `get`",
   });
 
 export const measureMap = (make: () => AnyMap<string>) =>
@@ -90,6 +91,7 @@ export const measureSet = (make: () => AnySet) =>
     makeKey: (index) => `key ${index}`,
     write: (set, key) => void set.add(key),
     read: (set, key) => void set.has(key),
+    findName: "find 30,000 keys with `has`",
   });
 
 const makeRecords = (length: number) =>

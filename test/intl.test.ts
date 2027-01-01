@@ -70,3 +70,15 @@ test("rejects an option that Intl.ListFormat does not know", () => {
   expect(readNames(HostIntl.ListFormat)).toEqual(readNames(Intl.ListFormat));
   expect(readNames(HostIntl.ListFormat)).toEqual(["RangeError", "RangeError", "RangeError"]);
 });
+
+test("reads the text of a list option one time, as Intl.ListFormat does", () => {
+  const format = (Format: typeof Intl.ListFormat | typeof HostIntl.ListFormat) => {
+    const texts = ["short", "long"];
+    const style = { toString: () => texts.shift() ?? "wrong" };
+
+    return new Format("en", { style } as never).format(["a", "b"]);
+  };
+
+  expect(format(HostIntl.ListFormat)).toBe(format(Intl.ListFormat));
+  expect(format(HostIntl.ListFormat)).toBe("a & b");
+});

@@ -245,6 +245,48 @@ export const checks: Readonly<Record<string, () => unknown>> = {
 
     return [map.get(key), map.get(frozen), map.has({}), set.has(key), set.has(frozen)];
   },
+  "a proxy that throws for an unknown name, as a key": () => {
+    let isStrict = true;
+    const key = new Proxy({ id: 1 }, {
+      getOwnPropertyDescriptor: (target, name) => {
+        if (isStrict) throw new TypeError("No access.");
+
+        return Reflect.getOwnPropertyDescriptor(target, name);
+      },
+    });
+    const map = new Map([[key, 1]]);
+    const weak = new WeakMap([[key, 2]]);
+    const set = new Set([key, key]);
+    const first = [map.set(key, 3).size, map.get(key), weak.get(key), set.size];
+
+    isStrict = false;
+    new WeakSet([key]);
+
+    return [first, map.set(key, 4).size, map.get(key), weak.get(key), set.add(key).size];
+  },
+  "a list without an iterator in Array.from": () => [
+    Array.from(Object.assign([1, 2], { [Symbol.iterator]: undefined }), (one: number) => one * 2),
+    Array.from(new DataView(new ArrayBuffer(4)) as never),
+  ],
+  "structuredClone of a longer buffer and of an error with a getter": () => {
+    class Longer extends ArrayBuffer {
+      constructor(length: number) {
+        super(length + 1);
+      }
+    }
+
+    const error = new Error("outer");
+
+    Object.defineProperty(error, "cause", {
+      get: () => {
+        throw new Error("The cause was read.");
+      },
+    });
+
+    const copy = structuredClone([new Longer(3), error] as const);
+
+    return [copy[0].byteLength, copy[0] instanceof Longer, copy[1].message];
+  },
   "a value property that becomes a getter": () => {
     const box = { value: 1 };
 

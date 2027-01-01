@@ -41,17 +41,16 @@ class HostCollection {
     else {
       const slot = findSlot(key);
 
-      cell = slot === undefined ? this.closedIndex?.get(key) : this.slotIndex?.[slot];
+      if (slot !== undefined) cell = this.slotIndex?.[slot];
+      // A proxy can refuse a mark now, and accept one later from another collection.
+      if (cell === undefined || !cell.isPresent) cell = this.closedIndex?.get(key);
     }
 
     return cell !== undefined && cell.isPresent ? cell : undefined;
   }
 
-  addCell(cell: Cell) {
+  indexCell(cell: Cell) {
     const { key } = cell;
-
-    this.block.cells.push(cell);
-    this.size += 1;
 
     if (typeof key === "string") {
       this.textIndex[key] = cell;
@@ -63,6 +62,13 @@ class HostCollection {
 
     if (slot === undefined) (this.closedIndex ??= new Map()).set(key, cell);
     else (this.slotIndex ??= createIndex())[slot] = cell;
+  }
+
+  addCell(cell: Cell) {
+    // A proxy can throw here, so the cell counts only after this.
+    this.indexCell(cell);
+    this.block.cells.push(cell);
+    this.size += 1;
   }
 
   writeCell(key: unknown, value: unknown) {

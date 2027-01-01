@@ -76,8 +76,10 @@ function copyError(source: Error, tables: Tables) {
 
   keepCopy(source, copy, tables);
 
-  if (Reflect.getOwnPropertyDescriptor(source, "cause") !== undefined) {
-    const value = copyValue(source.cause, tables);
+  const cause = Reflect.getOwnPropertyDescriptor(source, "cause");
+
+  if (cause && "value" in cause) {
+    const value = copyValue(cause.value, tables);
 
     Object.defineProperty(copy, "cause", { value, writable: true, configurable: true });
   }
@@ -89,11 +91,21 @@ const isError = (source: object): source is Error =>
   source instanceof Error &&
   (Symbol.toStringTag in source || Object.prototype.toString.call(source) === "[object Error]");
 
+// `slice` calls the constructor of the source, which can give a buffer of another size.
+function copyBuffer(source: ArrayBuffer) {
+  const length = readGetter(ArrayBuffer.prototype, "byteLength", source) as number;
+  const copy = new Uint8Array(length);
+
+  copy.set(new Uint8Array(source));
+
+  return copy.buffer;
+}
+
 /** The copy of an object without parts, such as a date. */
 function copyLeaf(source: object) {
   if (source instanceof Date) return new Date(Date.prototype.getTime.call(source));
   if (source instanceof RegExp) return new RegExp(source);
-  if (source instanceof ArrayBuffer) return ArrayBuffer.prototype.slice.call(source, 0);
+  if (source instanceof ArrayBuffer) return copyBuffer(source);
 
   if (source instanceof Number) return Object(Number.prototype.valueOf.call(source));
   if (source instanceof String) return Object(String.prototype.valueOf.call(source));

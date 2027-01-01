@@ -24,9 +24,8 @@ class HostWeakMap {
   findEntry(key: unknown) {
     if (!isObject(key)) return undefined;
 
-    const mark = findMark(key);
-
-    return mark === undefined ? this.closedEntries.get(key) : mark.entries[this.slot];
+    // A proxy can refuse a mark now, and accept one later from another collection.
+    return findMark(key)?.entries[this.slot] ?? this.closedEntries.get(key);
   }
 
   get(key: unknown) {
@@ -53,8 +52,8 @@ class HostWeakMap {
 
     const mark = findMark(key);
 
-    if (mark === undefined) this.closedEntries.delete(key);
-    else mark.entries[this.slot] = undefined;
+    this.closedEntries.delete(key);
+    if (mark !== undefined) mark.entries[this.slot] = undefined;
 
     return true;
   }

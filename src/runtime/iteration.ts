@@ -143,6 +143,9 @@ function hasName(source: unknown, name: string) {
 // The build replaces each `Array.from` in the bundle. This destructuring keeps a path to the function of the engine.
 const { from } = Array;
 
+const hasIterator = ({ [Symbol.iterator]: open }: { readonly [Symbol.iterator]?: unknown }) =>
+  open !== undefined && open !== null;
+
 const keepItem = (item: unknown) => item;
 
 // In Qt 5.15, `Array.from(list, undefined)` throws. The default value here handles that call. In V4, `Array.from` also reads a string by its halves of a character, and the spread does not.
@@ -151,7 +154,11 @@ function createArray(
   convert: (item: unknown, index: number) => unknown = keepItem,
   self?: unknown,
 ) {
-  const items = openItems(typeof source === "string" ? [...source] : source);
+  // A list without an iterator still has its positions here. A spread throws for it.
+  const items =
+    isList(source) && !hasIterator(source)
+      ? source
+      : openItems(typeof source === "string" ? [...source] : source);
 
   if (!isList(items) || typeof convert !== "function") {
     return from.call(Array, items, convert, self);
