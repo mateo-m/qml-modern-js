@@ -186,3 +186,15 @@ test("a default that reads a name of an array pattern stops the build", () => {
     "A default cannot read a name of an array pattern.",
   );
 });
+
+test("a loop on the names of an object calls none of its getters", () => {
+  expect(
+    runConverted(`
+      const box = { a: 1, get b() { throw new Error("The loop calls the getter."); } };
+      Object.defineProperty(box, "hidden", { value: 1 });
+      const seen = [];
+      for (const name in box) seen.push(name);
+      return seen;
+    `),
+  ).toBe('["a","b"]');
+});

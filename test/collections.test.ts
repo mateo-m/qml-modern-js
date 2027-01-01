@@ -166,3 +166,8 @@ test("an object key stays clean, and its child is a different key", () => {
 test("has no data in JSON text", () => {
   expect(JSON.stringify([new HostMap([["a", 1]]), new HostSet(["a"])])).toBe("[{},{}]");
 });
+
+test("has the name that the platform gives to its own collections", () => {
+  expect(String(new HostMap())).toBe("[object Map]");
+  expect(String(new HostSet())).toBe("[object Set]");
+});

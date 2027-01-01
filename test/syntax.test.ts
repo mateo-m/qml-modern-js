@@ -109,3 +109,12 @@ test("an object keeps its own method with the name of an array method", () => {
   ).toBe("6");
   expect(() => runConverted("return {}.at(3);")).toThrow("at is not a function");
 });
+
+test("text from a typed array goes through Reflect.apply", () => {
+  const code = "return String.fromCharCode.apply(null, new Uint8Array([72, 105]));";
+
+  expect(convertSyntax(`function read() { ${code} }`)).toContain(
+    "Reflect.apply(String.fromCharCode, null,",
+  );
+  expect(runConverted(code)).toBe('"Hi"');
+});

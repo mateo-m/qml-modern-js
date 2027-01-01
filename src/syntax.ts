@@ -62,6 +62,14 @@ function convertSpread(path: NodePath<types.ObjectExpression>) {
 function convertArrayCall({ node }: NodePath<types.CallExpression>) {
   const { callee } = node;
 
+  // The `apply` of a function gives undefined for each item of a typed array, so text from bytes gets only `\0` letters. Reflect.apply reads the items.
+  if (types.isMemberExpression(callee) && types.matchesPattern(callee, "String.fromCharCode.apply")) {
+    node.callee = types.memberExpression(types.identifier("Reflect"), types.identifier("apply"));
+    node.arguments.unshift(callee.object);
+
+    return;
+  }
+
   if (
     !types.isMemberExpression(callee) ||
     callee.computed ||

@@ -72,10 +72,17 @@ const isPlain = (source: object) => {
   return prototype === Object.prototype || prototype === null;
 };
 
+const { propertyIsEnumerable: isEnumerable } = Object.prototype;
+
 function listNames(source: object | null | undefined) {
   if (source === null || source === undefined) return [];
 
-  if (isPlain(source)) return Object.keys(source);
+  if (isPlain(source)) {
+    // The `Object.keys` of QML calls each getter of the object.
+    const ownNames = Object.getOwnPropertyNames(source);
+
+    return ownNames.every(isEnumerable, source) ? ownNames : ownNames.filter(isEnumerable, source);
+  }
 
   const names: string[] = [];
 

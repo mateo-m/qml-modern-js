@@ -210,6 +210,10 @@ const readKeyTwice = (cell: Cell) => [cell.key, cell.key] as const;
 
 // The Map and the Set of Qt 5.15 compare a key with every key they hold. With 3000 keys, one read is more than 1000 times slower than a property read. These classes find a key as a property. They cannot have private fields, because esbuild turns a private field into a WeakMap in the step that adds this file.
 class HostMap extends HostCollection {
+  get [Symbol.toStringTag]() {
+    return "Map";
+  }
+
   constructor(entries?: Iterable<readonly [unknown, unknown]> | null) {
     super();
 
@@ -251,6 +255,10 @@ class HostMap extends HostCollection {
 }
 
 class HostSet extends HostCollection {
+  get [Symbol.toStringTag]() {
+    return "Set";
+  }
+
   constructor(values?: Iterable<unknown> | null) {
     super();
 
