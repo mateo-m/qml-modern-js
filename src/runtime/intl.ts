@@ -112,12 +112,26 @@ class HostPluralRules {
   }
 }
 
-type ListFields = {
-  readonly type?: "conjunction" | "disjunction" | "unit";
-  readonly style?: "long" | "short" | "narrow";
-};
+const LIST_OPTIONS = {
+  localeMatcher: ["best fit", "lookup"],
+  type: ["conjunction", "disjunction", "unit"],
+  style: ["long", "short", "narrow"],
+} as const;
 
-const getListWord = ({ type = "conjunction", style = "long" }: ListFields) => {
+type ListFields = { readonly [Name in keyof typeof LIST_OPTIONS]?: string | undefined };
+
+/** The value of an option, or its first choice. As in a browser, a value that is not a choice is an error. */
+function readListOption(fields: ListFields, name: keyof typeof LIST_OPTIONS) {
+  const { [name]: field } = fields;
+  const choices: readonly string[] = LIST_OPTIONS[name];
+  const value = field === undefined ? choices[0] : choices.find((choice) => choice === String(field));
+
+  if (value === undefined) throw new RangeError(`${String(field)} is not a value of ${name}.`);
+
+  return value;
+}
+
+const getListWord = (type: string, style: string) => {
   if (type === "disjunction") return "or ";
   if (type === "unit" || style === "narrow") return "";
 
@@ -129,8 +143,13 @@ class HostListFormat {
   readonly #comma: string;
 
   constructor(_locales?: string | readonly string[], fields: ListFields = {}) {
-    this.#word = getListWord(fields);
-    this.#comma = fields.type === "unit" && fields.style === "narrow" ? " " : ", ";
+    readListOption(fields, "localeMatcher");
+
+    const type = readListOption(fields, "type");
+    const style = readListOption(fields, "style");
+
+    this.#word = getListWord(type, style);
+    this.#comma = type === "unit" && style === "narrow" ? " " : ", ";
   }
 
   format(list: Iterable<string> = []) {

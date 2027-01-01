@@ -55,3 +55,18 @@ test("gives a number the digits that Intl.NumberFormat gives it", () => {
   );
   expect(host.format(8)).toBe("8.0");
 });
+
+test("rejects an option that Intl.ListFormat does not know", () => {
+  const options = [{ style: "tiny" }, { type: "and" }, { localeMatcher: "any" }];
+  const readNames = (Format: new (locale: string, option: never) => unknown) =>
+    options.map((option) => {
+      try {
+        return typeof new Format("en", option as never);
+      } catch (error) {
+        return (error as Error).name;
+      }
+    });
+
+  expect(readNames(HostIntl.ListFormat)).toEqual(readNames(Intl.ListFormat));
+  expect(readNames(HostIntl.ListFormat)).toEqual(["RangeError", "RangeError", "RangeError"]);
+});
