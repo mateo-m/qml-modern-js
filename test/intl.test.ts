@@ -31,11 +31,17 @@ test("picks the plural form of a count, as Intl.PluralRules does", () => {
 });
 
 test("puts the parts of a list in one line, as Intl.ListFormat does", () => {
-  const parts = ["H.264", "1080p", "HDR"];
+  const lists = [[], ["H.264"], ["H.264", "1080p"], ["H.264", "1080p", "HDR"]];
+  const types = ["conjunction", "disjunction", "unit"] as const;
+  const styles = ["long", "short", "narrow"] as const;
+  const fields = types.flatMap((type) => styles.map((style) => ({ type, style })));
 
-  expect(new HostIntl.ListFormat().format(parts)).toBe(
-    new Intl.ListFormat("en", { type: "unit" }).format(parts),
+  expect(
+    fields.map((field) => lists.map((list) => new HostIntl.ListFormat("en", field).format(list))),
+  ).toEqual(
+    fields.map((field) => lists.map((list) => new Intl.ListFormat("en", field).format(list))),
   );
+  expect(new HostIntl.ListFormat("en").format(["a", "b", "c"])).toBe("a, b, and c");
 });
 
 test("gives a number the digits that Intl.NumberFormat gives it", () => {

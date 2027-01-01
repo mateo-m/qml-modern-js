@@ -112,9 +112,35 @@ class HostPluralRules {
   }
 }
 
+type ListFields = {
+  readonly type?: "conjunction" | "disjunction" | "unit";
+  readonly style?: "long" | "short" | "narrow";
+};
+
+const getListWord = ({ type = "conjunction", style = "long" }: ListFields) => {
+  if (type === "disjunction") return "or ";
+  if (type === "unit" || style === "narrow") return "";
+
+  return style === "short" ? "& " : "and ";
+};
+
 class HostListFormat {
+  readonly #word: string;
+  readonly #comma: string;
+
+  constructor(_locales?: string | readonly string[], fields: ListFields = {}) {
+    this.#word = getListWord(fields);
+    this.#comma = fields.type === "unit" && fields.style === "narrow" ? " " : ", ";
+  }
+
   format(parts: readonly string[]) {
-    return parts.join(", ");
+    const last = parts.at(-1);
+
+    if (last === undefined || parts.length === 1) return last ?? "";
+    const start = parts.slice(0, -1).join(this.#comma);
+    const separator = parts.length === 2 && this.#word !== "" ? " " : this.#comma;
+
+    return `${start}${separator}${this.#word}${last}`;
   }
 }
 
