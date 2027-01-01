@@ -17,6 +17,7 @@
   "ignore": [
     "test",
     "example",
+    "bench",
     "tools/check-engine.ts",
     "tools/qmltestrunner*.py",
     "vendor",
@@ -32,9 +33,19 @@
       "abort-controller",
       "abortcontroller-polyfill",
       "babel-plugin-polyfill-corejs3",
+      "@ungap/structured-clone",
       "js-base64",
-      "moo",
+      "structured-clone-es",
       "whatwg-fetch"
+    ],
+    "browsers": [
+      "DataCloneError",
+      "InvalidCharacterError",
+      "transfer"
+    ],
+    "qml-modern-js 0.1.0": [
+      "--schema-files",
+      "--zod"
     ],
     "regular expressions": [
       "$1"
