@@ -3,5 +3,5 @@ dist/
 *.tgz
 !vendor/*.tgz
 .wiki/
-.wiki-examples/
+.wiki-check-*
 example/app/core.mjs
