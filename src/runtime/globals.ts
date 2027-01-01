@@ -25,7 +25,14 @@ type AbortHandler = (this: HostAbortSignal, event: AbortEvent) => void;
 
 type AbortListener = AbortHandler | { readonly handleEvent: (event: AbortEvent) => void };
 
-type ListenerOptions = { readonly once?: boolean; readonly signal?: HostAbortSignal };
+type ListenerOptions = {
+  readonly capture?: boolean;
+  readonly once?: boolean;
+  readonly signal?: HostAbortSignal;
+};
+
+/** Each listener with its own object, so one that the app removes and adds again in the middle of an event does not run in it. */
+type AbortListeners = Map<AbortListener, object>;
 
 type AbortReason = Error;
 
@@ -33,8 +40,9 @@ class HostAbortSignal {
   aborted = false;
   reason: AbortReason | undefined = undefined;
   #onabort: AbortHandler | null = null;
-  /** Each listener with its own object, so one that the app removes and adds again in the middle of an event does not run in it. */
-  readonly #listeners = new Map<AbortListener, object>();
+  /** As on the web, a listener with `capture` is another one than the same listener without it, and runs first. */
+  readonly #captureListeners: AbortListeners = new Map();
+  readonly #listeners: AbortListeners = new Map();
   /** As on the web, a listener with this signal in its options goes away before the listeners of this signal run. */
   readonly #removals: (() => void)[] = [];
   readonly #runOnabort: AbortHandler = (event) => this.#onabort?.call(this, event);
@@ -81,35 +89,34 @@ class HostAbortSignal {
   set onabort(handler: AbortHandler | null) {
     this.#onabort = handler;
 
-    if (handler) this.#add(this.#runOnabort);
+    if (handler) addListener(this.#listeners, this.#runOnabort);
     else this.#listeners.delete(this.#runOnabort);
   }
 
-  #add(listener: AbortListener) {
-    const entry = {};
+  #getListeners(options: ListenerOptions | boolean | undefined) {
+    const isCapture = typeof options === "object" ? options?.capture : options;
 
-    if (!this.#listeners.has(listener)) this.#listeners.set(listener, entry);
-
-    return entry;
+    return isCapture ? this.#captureListeners : this.#listeners;
   }
 
   // The signal aborts one time only, so `once` changes nothing.
   addEventListener(type: string, listener: AbortListener, options?: ListenerOptions | boolean) {
-    const signal = typeof options === "object" ? options.signal : undefined;
+    const signal = typeof options === "object" ? options?.signal : undefined;
 
     if (type !== "abort" || signal?.aborted) return;
 
-    const entry = this.#add(listener);
+    const listeners = this.#getListeners(options);
+    const entry = addListener(listeners, listener);
 
     if (signal) {
       signal.#removals.push(() => {
-        if (this.#listeners.get(listener) === entry) this.#listeners.delete(listener);
+        if (listeners.get(listener) === entry) listeners.delete(listener);
       });
     }
   }
 
-  removeEventListener(type: string, listener: AbortListener) {
-    if (type === "abort") this.#listeners.delete(listener);
+  removeEventListener(type: string, listener: AbortListener, options?: ListenerOptions | boolean) {
+    if (type === "abort") this.#getListeners(options).delete(listener);
   }
 
   throwIfAborted() {
@@ -134,23 +141,34 @@ class HostAbortSignal {
     };
 
     for (const remove of this.#removals.splice(0)) remove();
-    for (const [listener, entry] of [...this.#listeners]) {
-      if (isStopped) break;
-      // A listener can remove a later one.
-      if (this.#listeners.get(listener) !== entry) continue;
+    for (const listeners of [this.#captureListeners, this.#listeners]) {
+      for (const [listener, entry] of [...listeners]) {
+        if (isStopped) break;
+        // A listener can remove a later one.
+        if (listeners.get(listener) !== entry) continue;
 
-      // As on the web, an error in one listener stops neither the others nor the code that aborts.
-      try {
-        if (typeof listener === "function") listener.call(this, event);
-        else listener.handleEvent(event);
-      } catch (error) {
-        console.error(error);
+        // As on the web, an error in one listener stops neither the others nor the code that aborts.
+        try {
+          if (typeof listener === "function") listener.call(this, event);
+          else listener.handleEvent(event);
+        } catch (error) {
+          console.error(error);
+        }
       }
     }
 
+    this.#captureListeners.clear();
     this.#listeners.clear();
   }
 }
+
+const addListener = (listeners: AbortListeners, listener: AbortListener) => {
+  const entry = {};
+
+  if (!listeners.has(listener)) listeners.set(listener, entry);
+
+  return entry;
+};
 
 class HostAbortController {
   readonly signal = new HostAbortSignal();
