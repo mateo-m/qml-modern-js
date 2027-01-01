@@ -1,5 +1,5 @@
 {
- "wiki": "25e03d8853a1319782f14e463689d802faf0d3b8",
+ "wiki": "c89740a54d4a65efce367ad642392ae48e2d5918",
  "files": {
   ".github/actions/check/action.yml": "d89ae93692be",
   ".github/workflows/ci.yml": "ee80cf35a883",
@@ -7,13 +7,14 @@
   ".github/workflows/wiki.yml": "3b5dc15c7c0b",
   "LICENSE": "",
   "package.json": "2da25496346f",
-  "src/build.ts": "ac0b1e459fb4",
+  "src/build.ts": "14096df322b8",
   "src/cli.ts": "8f44c29e4c27",
   "src/closures.ts": "09cc8cac43b8",
   "src/declarations.ts": "02ec82fbfa83",
   "src/display-names.ts": "8517b5bc0fc7",
   "src/index.ts": "c0162b5d15be",
   "src/iteration.ts": "2e22fb7d9056",
+  "src/returns.ts": "fff615d43427",
   "src/runtime/arrays.ts": "6b53f573dbbc",
   "src/runtime/build-values.d.ts": "30fc8e8c6247",
   "src/runtime/builtins.ts": "bb30fde34f1f",
@@ -226,7 +227,7 @@
     "example/build.ts": "fc4b40803c2a",
     "src/build.ts#LOOKBEHIND": "7b4c759222fc",
     "src/build.ts#UNSAFE_CALL": "746a590660f4",
-    "src/build.ts#buildForQml": "83436ae55695",
+    "src/build.ts#buildForQml": "e1b530fdca06",
     "src/build.ts#findRuntimeFile": "6513f6de5b4a",
     "src/build.ts#packageFolder": "2697618d6168",
     "src/build.ts#readCode": "ac4f26a315f9",
@@ -236,6 +237,7 @@
     "src/display-names.ts#createScripts": "895ca1fb09eb",
     "src/index.ts#buildForQml": "fb4d05a033c8",
     "src/iteration.ts#createQmlIterationPlugin": "3061176989b9",
+    "src/returns.ts#createQmlReturnsPlugin": "a2120f341c20",
     "src/syntax.ts#createQmlSyntaxPlugin": "d228519fc21f",
     "tools/build.ts": "6c8bb76160da",
     "tools/build.ts#compiler": "353420921b7b",
@@ -324,7 +326,7 @@
    "code": {
     "src/build.ts#LOOKBEHIND": "7b4c759222fc",
     "src/build.ts#UNSAFE_CALL": "746a590660f4",
-    "src/build.ts#buildForQml": "83436ae55695",
+    "src/build.ts#buildForQml": "e1b530fdca06",
     "src/build.ts#findRuntimeFile": "6513f6de5b4a",
     "src/build.ts#packageFolder": "2697618d6168",
     "src/build.ts#readCode": "ac4f26a315f9",
@@ -334,6 +336,7 @@
     "src/display-names.ts#createScripts": "895ca1fb09eb",
     "src/index.ts#buildForQml": "fb4d05a033c8",
     "src/iteration.ts#createQmlIterationPlugin": "3061176989b9",
+    "src/returns.ts#createQmlReturnsPlugin": "a2120f341c20",
     "src/syntax.ts#createQmlSyntaxPlugin": "d228519fc21f"
    }
   },
@@ -561,7 +564,7 @@
    "code": {
     "src/build.ts#LOOKBEHIND": "7b4c759222fc",
     "src/build.ts#UNSAFE_CALL": "746a590660f4",
-    "src/build.ts#buildForQml": "83436ae55695",
+    "src/build.ts#buildForQml": "e1b530fdca06",
     "src/build.ts#findRuntimeFile": "6513f6de5b4a",
     "src/build.ts#packageFolder": "2697618d6168",
     "src/build.ts#readCode": "ac4f26a315f9",
@@ -571,6 +574,7 @@
     "src/display-names.ts#createScripts": "895ca1fb09eb",
     "src/index.ts#buildForQml": "fb4d05a033c8",
     "src/iteration.ts#createQmlIterationPlugin": "3061176989b9",
+    "src/returns.ts#createQmlReturnsPlugin": "a2120f341c20",
     "src/syntax.ts#convertGroupMethods": "ccf10eda4826",
     "src/syntax.ts#convertSlashes": "d7564ab0e1dc",
     "src/syntax.ts#createQmlSyntaxPlugin": "d228519fc21f"
@@ -607,7 +611,7 @@
    "code": {
     "src/build.ts#LOOKBEHIND": "7b4c759222fc",
     "src/build.ts#UNSAFE_CALL": "746a590660f4",
-    "src/build.ts#buildForQml": "83436ae55695",
+    "src/build.ts#buildForQml": "e1b530fdca06",
     "src/build.ts#findRuntimeFile": "6513f6de5b4a",
     "src/build.ts#packageFolder": "2697618d6168",
     "src/build.ts#readCode": "ac4f26a315f9",
@@ -629,7 +633,7 @@
    }
   },
   "JavaScript-engine#what-each-part-of-the-language-becomes": {
-   "text": "d0a3b08757b1",
+   "text": "486b14ec9cda",
    "code": {
     "src/closures.ts#Binding": "68143daf7c38",
     "src/closures.ts#createQmlClosurePlugin": "abab624de28b",
@@ -652,6 +656,10 @@
     "src/iteration.ts#isHostCall": "7b76850ceab0",
     "src/iteration.ts#isSuperCall": "8cbead07aefc",
     "src/iteration.ts#showSuperSpread": "ec6425f5b2e1",
+    "src/returns.ts#createQmlReturnsPlugin": "a2120f341c20",
+    "src/returns.ts#endsWithCall": "00a125b853ca",
+    "src/returns.ts#listLast": "e2de765ef7fd",
+    "src/returns.ts#losesValue": "9b957e1a90aa",
     "src/runtime/collections.ts#Block": "8c4f1f9de189",
     "src/runtime/collections.ts#Cell": "5c8cd7105176",
     "src/runtime/collections.ts#DEAD_CELLS_LIMIT": "806ed6fe5f15",
@@ -1149,7 +1157,7 @@
    "code": {
     "src/build.ts#LOOKBEHIND": "7b4c759222fc",
     "src/build.ts#UNSAFE_CALL": "746a590660f4",
-    "src/build.ts#buildForQml": "83436ae55695",
+    "src/build.ts#buildForQml": "e1b530fdca06",
     "src/build.ts#findRuntimeFile": "6513f6de5b4a",
     "src/build.ts#packageFolder": "2697618d6168",
     "src/build.ts#readCode": "ac4f26a315f9",
@@ -1159,6 +1167,7 @@
     "src/display-names.ts#createScripts": "895ca1fb09eb",
     "src/index.ts#buildForQml": "fb4d05a033c8",
     "src/iteration.ts#createQmlIterationPlugin": "3061176989b9",
+    "src/returns.ts#createQmlReturnsPlugin": "a2120f341c20",
     "src/runtime/globals.ts#Intl": "b2109df14ce9",
     "src/runtime/globals.ts#TextDecoder": "1684853185d9",
     "src/runtime/globals.ts#URL": "40aa211e9bea",
@@ -1176,7 +1185,7 @@
    "code": {
     "src/build.ts#LOOKBEHIND": "7b4c759222fc",
     "src/build.ts#UNSAFE_CALL": "746a590660f4",
-    "src/build.ts#buildForQml": "83436ae55695",
+    "src/build.ts#buildForQml": "e1b530fdca06",
     "src/build.ts#findRuntimeFile": "6513f6de5b4a",
     "src/build.ts#packageFolder": "2697618d6168",
     "src/build.ts#readCode": "ac4f26a315f9",
@@ -1319,7 +1328,7 @@
     "src/build.ts#LOOKBEHIND": "7b4c759222fc",
     "src/build.ts#QmlBuild": "d9785bbe79b2",
     "src/build.ts#UNSAFE_CALL": "746a590660f4",
-    "src/build.ts#buildForQml": "83436ae55695",
+    "src/build.ts#buildForQml": "e1b530fdca06",
     "src/build.ts#findRuntimeFile": "6513f6de5b4a",
     "src/build.ts#packageFolder": "2697618d6168",
     "src/build.ts#readCode": "ac4f26a315f9",
@@ -1331,6 +1340,7 @@
     "src/index.ts#QmlBuild": "b4bef7e8178b",
     "src/index.ts#buildForQml": "fb4d05a033c8",
     "src/iteration.ts#createQmlIterationPlugin": "3061176989b9",
+    "src/returns.ts#createQmlReturnsPlugin": "a2120f341c20",
     "src/syntax.ts#createQmlSyntaxPlugin": "d228519fc21f"
    }
   },

@@ -785,6 +785,20 @@ export const checks: Readonly<Record<string, () => unknown>> = {
 
     return runs;
   },
+  "a return keeps what it writes": () => {
+    const made: Record<string, number> = {};
+    const box: { first?: number; second?: number } = {};
+    let last = 0;
+    const make = (size: number) => size * 2;
+    const read = (key: string) => made[key] ?? (made[key] = make(key.length));
+    const readBoth = (isNew: boolean) => (isNew ? (box.first = box.second = make(4)) : 0);
+
+    function keep() {
+      return (last = make(5));
+    }
+
+    return [read("abc"), readBoth(true), keep(), made, box, last];
+  },
   "a lazy Zod schema works alone and in other schemas": () => {
     let made = 0;
 

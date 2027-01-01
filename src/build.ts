@@ -9,6 +9,7 @@ import { createQmlClosurePlugin } from "./closures.ts";
 import { createDisplayNames, createScripts } from "./display-names.ts";
 import { createQmlDeclarationsPlugin } from "./declarations.ts";
 import { createQmlIterationPlugin } from "./iteration.ts";
+import { createQmlReturnsPlugin } from "./returns.ts";
 import { createQmlSyntaxPlugin } from "./syntax.ts";
 
 const packageFolder = join(import.meta.dirname, "..");
@@ -164,7 +165,8 @@ export async function buildForQml({
     configFile: false,
     minified: true,
     sourceType: "module",
-    plugins: [createQmlDeclarationsPlugin()],
+    // esbuild can write a `return` with an assignment itself, so this comes after it.
+    plugins: [createQmlDeclarationsPlugin(), createQmlReturnsPlugin()],
   });
 
   const code = ordered?.code;
