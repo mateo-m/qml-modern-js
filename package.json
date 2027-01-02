@@ -33,7 +33,7 @@
   "scripts": {
     "build": "bun tools/build.ts",
     "typecheck": "tsc",
-    "test": "bun test --isolate --timeout 60000",
+    "test": "bun test --parallel --timeout 60000",
     "test:engine": "bun tools/build.ts && bun tools/check-engine.ts",
     "bench": "cd bench && bun install --frozen-lockfile && bun bench.ts",
     "wiki": "bun run build && cd example && bun build.ts && cd .. && wiki-check"
