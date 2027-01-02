@@ -1,8 +1,33 @@
-import type { Plugin } from "vite";
+import type { Plugin, Rolldown } from "vite";
 
 import { RUNTIME, RUNTIME_BRIDGE, convertForQml, describeMissing } from "./convert.ts";
 
 const BRIDGE = "\0qml-modern-js/runtime";
+
+const converter: Rolldown.Plugin = {
+  name: "qml-modern-js:convert",
+  generateBundle: {
+    order: "post",
+    async handler(_, bundle) {
+      for (const file of Object.values(bundle)) {
+        if (file.type !== "chunk") continue;
+
+        // This stops at each `import` that is left, so the other names in the list come from calls of `require`.
+        file.code = await convertForQml(file.code);
+
+        for (const name of file.imports) {
+          if (name !== RUNTIME) this.warn(describeMissing(name));
+        }
+      }
+    },
+  },
+};
+
+const hasRuntime = (external: Rolldown.ExternalOption | undefined) => {
+  if (typeof external === "function") return external(RUNTIME, undefined, false) === true;
+
+  return [external ?? []].flat().some((item) => (typeof item === "string" ? item === RUNTIME : item.test(RUNTIME)));
+};
 
 /** The plugin for Vite. It changes only `vite build`. Put it after your other plugins. */
 export function qmlModernJs(): Plugin {
@@ -12,9 +37,9 @@ export function qmlModernJs(): Plugin {
     enforce: "post",
     config: ({ build, define, resolve }) => ({
       define: { "process.env.NODE_ENV": '"production"', ...define },
-      // Without these lines, Vite takes the code that a package has for browsers.
+      // Without these lines, Vite takes the code that a package has for browsers, and not the same code as esbuild.
       resolve: {
-        ...(resolve?.conditions ? {} : { conditions: ["module"] }),
+        ...(resolve?.conditions ? {} : { conditions: [] }),
         ...(resolve?.mainFields ? {} : { mainFields: ["module", "main"] }),
       },
       build: {
@@ -26,8 +51,18 @@ export function qmlModernJs(): Plugin {
         copyPublicDir: build?.copyPublicDir ?? false,
       },
     }),
-    // Vite adds an object from `config` to a list of outputs as one more output, so each output gets these values here.
-    outputOptions: (options) => ({ ...options, codeSplitting: false, sourcemap: false }),
+    options({ external }) {
+      // For a name in `external`, Vite does not ask `resolveId`, and a `require` of the runtime then fails in the app.
+      if (hasRuntime(external)) this.error(`Take "${RUNTIME}" out of \`external\`. The plugin adds it to the core.`);
+    },
+    // Vite adds an object from `config` to a list of outputs as one more output, so each output gets these values here. The
+    // plugins of an output run after those of the build, so the conversion is the last one of them.
+    outputOptions: (options) => ({
+      ...options,
+      codeSplitting: false,
+      sourcemap: false,
+      plugins: [options.plugins, converter],
+    }),
     resolveId: {
       order: "pre",
       handler(id, _, { kind }) {
@@ -37,20 +72,5 @@ export function qmlModernJs(): Plugin {
       },
     },
     load: (id) => (id === BRIDGE ? RUNTIME_BRIDGE : null),
-    generateBundle: {
-      order: "post",
-      async handler(_, bundle) {
-        for (const file of Object.values(bundle)) {
-          if (file.type !== "chunk") continue;
-
-          // This stops at each `import` that is left, so the other names in the list come from calls of `require`.
-          file.code = await convertForQml(file.code);
-
-          for (const name of file.imports) {
-            if (name !== RUNTIME) this.warn(describeMissing(name));
-          }
-        }
-      },
-    },
   };
 }

@@ -1,5 +1,5 @@
-import { afterAll, expect, test } from "bun:test";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync } from "node:fs";
+import { afterAll, expect, spyOn, test } from "bun:test";
+import { copyFileSync, existsSync, linkSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -131,7 +131,7 @@ test.each(names)(
         name: "two-builds",
         main: "main.js",
         browser: "browser.js",
-        exports: { browser: "./browser.js", default: "./main.js" },
+        exports: { browser: "./browser.js", module: "./browser.js", default: "./main.js" },
       }),
     );
     await Bun.write(join(packageFolder, "browser.js"), 'export const place = "browser";');
@@ -268,17 +268,13 @@ test(
   "esbuild writes nothing over an input",
   async () => {
     const source = join(folder, "source.mjs");
+    const options = { entryPoints: [source], outfile: source, logLevel: "silent" } satisfies BuildOptions;
 
     await Bun.write(source, "export const one = 1;");
-
-    const options: BuildOptions = { entryPoints: [source], outfile: source, logLevel: "silent", plugins: [qmlModernJs()] };
-
-    await expect(build(options)).rejects.toThrow("is also an input");
+    await expect(build({ ...options, plugins: [qmlModernJs()] })).rejects.toThrow("is also an input");
     expect(readFileSync(source, "utf-8")).toBe("export const one = 1;");
 
-    options.allowOverwrite = true;
-    // The same object again, because a build script can keep it.
-    await build(options);
+    await build({ ...options, allowOverwrite: true, plugins: [qmlModernJs()] });
     expect(readFileSync(source, "utf-8")).not.toBe("export const one = 1;");
   },
   BUILD_LIMIT_MS,
@@ -307,79 +303,20 @@ test(
 const readText = (path: string) => readFileSync(path, "utf-8");
 
 test(
-  "esbuild puts the old files back when it cannot write one of them",
-  async () => {
-    const outdir = join(folder, "places");
-    const first = join(folder, "first.ts");
-    const second = join(folder, "second.ts");
-    const third = join(folder, "third.ts");
-    const options = { outdir, logLevel: "silent" } satisfies BuildOptions;
-
-    for (const path of [first, second, third]) await Bun.write(path, "export const one = 1;");
-    await Bun.write(join(outdir, "first.mjs"), "old");
-
-    const expectOld = () => {
-      expect(readText(join(outdir, "first.mjs"))).toBe("old");
-      expect(existsSync(join(outdir, "second.mjs"))).toBe(false);
-    };
-
-    // A folder in the place of a file.
-    mkdirSync(join(outdir, "third.mjs"));
-    await expect(build({ ...options, entryPoints: [first, second, third], plugins: [qmlModernJs()] })).rejects.toThrow("EISDIR");
-    expectOld();
-
-    // A file in the place of a folder.
-    await Bun.write(join(outdir, "part"), "a file");
-    await expect(
-      build({ ...options, entryPoints: { first, second, "part/third": third }, plugins: [qmlModernJs()] }),
-    ).rejects.toThrow();
-    expectOld();
-  },
-  BUILD_LIMIT_MS,
-);
-
-test(
-  "esbuild writes the files again after a build that stopped early with the same options",
+  "esbuild stops for options that another build already used, and writes nothing",
   async () => {
     const place = join(folder, "again.mjs");
-    const options: BuildOptions = {
-      entryPoints: [entry],
-      outfile: place,
-      outdir: folder,
-      logLevel: "silent",
-      plugins: [qmlModernJs()],
-    };
+    const options: BuildOptions = { entryPoints: [entry], outfile: place, logLevel: "silent", plugins: [qmlModernJs()] };
 
     await Bun.write(entry, "export const one = 1;");
+    await build(options);
     await Bun.write(place, "old");
-    await expect(build(options)).rejects.toThrow("outfile");
-    delete options.outdir;
 
-    const { metafile } = await build(options);
-
-    expect(metafile).toBeUndefined();
-    expect(readText(place)).toContain("one");
-  },
-  BUILD_LIMIT_MS,
-);
-
-test(
-  "two contexts of esbuild with the same options both write",
-  async () => {
-    const options: BuildOptions = { entryPoints: [entry], outfile, plugins: [qmlModernJs()] };
-    const first = await context(options);
-    const second = await context(options);
-
-    try {
-      for (const [word, bundler] of Object.entries({ first, second })) {
-        await Bun.write(entry, `export const word = "${word}";`);
-        await bundler.rebuild();
-        expect(readText(outfile)).toContain(`"${word}"`);
-      }
-    } finally {
-      await first.dispose();
-      await second.dispose();
+    for (const again of [options, { ...options, write: false }]) {
+      await expect(build(again)).rejects.toThrow("Make new options for each build");
     }
+
+    expect(readText(place)).toBe("old");
   },
   BUILD_LIMIT_MS,
 );
@@ -449,6 +386,40 @@ test(
 );
 
 test(
+  "esbuild converts only the code that it makes, also when a plugin chooses what it copies",
+  async () => {
+    const code = "export const greet = (name) => `Hello ${name}!`;";
+    const effect = "globalThis.greet = (name) => `Hello ${name}!`;";
+    const copied = join(folder, "copied.js");
+    const silent = join(folder, "silent.js");
+    const copy: Plugin = {
+      name: "copy",
+      setup: ({ onLoad }) => {
+        onLoad({ filter: /copied\.js$/ }, () => ({ contents: code, loader: "copy" }));
+        onLoad({ filter: /silent\.js$/ }, () => ({ contents: effect, loader: "js" }));
+      },
+    };
+
+    await Bun.write(copied, code);
+    await Bun.write(silent, effect);
+
+    const { outputFiles } = await build({
+      entryPoints: [copied, silent],
+      outdir: join(folder, "chosen"),
+      banner: { js: "/* mine */" },
+      loader: { ".js": "copy" },
+      write: false,
+      plugins: [copy, qmlModernJs()],
+    });
+    const [first, second] = outputFiles.map(({ text }) => text);
+
+    expect(first).toBe(code);
+    expect(second).toContain(".concat(");
+  },
+  BUILD_LIMIT_MS,
+);
+
+test(
   "esbuild writes nothing over an input that has a second path",
   async () => {
     const real = join(folder, "real");
@@ -464,6 +435,47 @@ test(
     }
 
     expect(readText(join(real, "core.mjs"))).toBe("export const one = 1;");
+  },
+  BUILD_LIMIT_MS,
+);
+
+test(
+  "esbuild writes nothing over an input that has a second name",
+  async () => {
+    const first = join(folder, "first-name.mjs");
+    const second = join(folder, "second-name.mjs");
+
+    await Bun.write(first, "export const one = 1;");
+    linkSync(first, second);
+    await expect(
+      build({ entryPoints: [first], outfile: second, logLevel: "silent", plugins: [qmlModernJs()] }),
+    ).rejects.toThrow("is also an input");
+    expect(readText(first)).toBe("export const one = 1;");
+  },
+  BUILD_LIMIT_MS,
+);
+
+test.each([
+  [undefined, 1],
+  ["error", 0],
+] as const)(
+  "esbuild with the log level %p prints %p warnings about a package that the app does not have",
+  async (logLevel, count) => {
+    const print = spyOn(console, "warn").mockImplementation(() => undefined);
+
+    try {
+      await Bun.write(entry, 'declare const require: (name: string) => object; export const read = () => require("left-out");');
+      await build({
+        entryPoints: [entry],
+        outfile,
+        external: ["left-out"],
+        ...(logLevel ? { logLevel } : {}),
+        plugins: [qmlModernJs()],
+      });
+      expect(print.mock.calls.filter(([text]) => String(text).includes('"left-out"'))).toHaveLength(count);
+    } finally {
+      print.mockRestore();
+    }
   },
   BUILD_LIMIT_MS,
 );
@@ -548,6 +560,68 @@ test(
     expect(readText(join(outDir, "core.mjs"))).toBe("mine");
 
     for (const name of ["one.mjs", "two.mjs"]) expect(readText(join(outDir, name))).toContain(".concat(");
+  },
+  BUILD_LIMIT_MS,
+);
+
+test.each([
+  ["a name", "qml-modern-js/runtime"],
+  ["a list", [/^qml-modern-js/]],
+  ["a function", (id: string) => id.startsWith("qml-modern-js")],
+])(
+  "Vite stops when `external` has the runtime in %s",
+  async (_, external) => {
+    await Bun.write(entry, "export const one = 1;");
+    await expect(
+      buildWithVite({
+        root: folder,
+        configFile: false,
+        logLevel: "silent",
+        plugins: [qmlModernJsForVite()],
+        build: {
+          lib: { entry, formats: ["es"], fileName: () => "core.mjs" },
+          outDir: dirname(outfile),
+          rolldownOptions: { external },
+        },
+      }),
+    ).rejects.toThrow("out of `external`");
+  },
+  BUILD_LIMIT_MS,
+);
+
+test(
+  "Vite converts what a plugin of the output adds",
+  async () => {
+    await Bun.write(entry, "export const one = 1;");
+    await buildWithVite({
+      root: folder,
+      configFile: false,
+      logLevel: "silent",
+      plugins: [qmlModernJsForVite()],
+      build: {
+        lib: { entry, formats: ["es"], fileName: () => "core.mjs" },
+        outDir: dirname(outfile),
+        rolldownOptions: {
+          output: {
+            plugins: [
+              {
+                name: "add",
+                generateBundle: {
+                  order: "post",
+                  handler(_, bundle) {
+                    for (const file of Object.values(bundle)) {
+                      if (file.type === "chunk") file.code += "\nexport const greet = (name) => `Hello ${name}!`;";
+                    }
+                  },
+                },
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    expect(readText(outfile)).toContain(".concat(");
   },
   BUILD_LIMIT_MS,
 );

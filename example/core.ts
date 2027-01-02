@@ -27,10 +27,16 @@ const booksSchema = z.object({
 const readText = (url: string, send: SendXhr) =>
   new Promise<string>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
+    // `XMLHttpRequest` of QML has no `timeout`.
+    const timer = setTimeout(() => {
+      xhr.onreadystatechange = null;
+      reject(new Error("The server did not answer."));
+    }, 5000);
 
     xhr.open("GET", url);
     xhr.onreadystatechange = () => {
       if (xhr.readyState !== 4) return;
+      clearTimeout(timer);
       if (xhr.status === 200) resolve(xhr.responseText);
       else reject(new Error(`The server answered with the status ${xhr.status}.`));
     };

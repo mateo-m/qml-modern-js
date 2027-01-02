@@ -1,56 +1,37 @@
-import { createHash } from "node:crypto";
-import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { basename, dirname, resolve } from "node:path";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, stat, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
 
-import type { BuildOptions, BuildResult, Metafile, OutputFile, Plugin } from "esbuild";
+import type { BuildResult, OutputFile, Plugin } from "esbuild";
 
 import { RUNTIME, RUNTIME_BRIDGE, convertForQml, describeMissing } from "./convert.ts";
 
 const STDOUT = "<stdout>";
 
-// The plugin gets the options object of the caller. A build that stops before `onStart` leaves the changes of the plugin in
-// it, so the values of the caller stay here for the next build with the same object.
-const callerValues = new WeakMap<BuildOptions, { metafile: boolean | undefined; write: boolean | undefined }>();
+// A copy of the options, such as `{ ...options }`, also has it.
+const USED = Symbol.for("qml-modern-js");
 
-const readOld = (path: string) =>
-  readFile(path).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === "ENOENT") return undefined;
+/** Two paths of the same file give the same text, also through a link. */
+const getIdentity = async (path: string) => {
+  const details = await stat(path, { bigint: true }).catch(() => undefined);
 
-    throw error;
-  });
-
-// esbuild also compares the paths without their capitals.
-const getRealPath = async (path: string) => (await realpath(path).catch(() => path)).toLowerCase();
-
-const isSame = (contents: Uint8Array, old: Uint8Array | undefined) => old !== undefined && Buffer.compare(contents, old) === 0;
-
-/** Writes all the files, or puts the old ones back. */
-async function writeFiles(files: OutputFile[]) {
-  const olds = await Promise.all(files.map(async ({ path }) => ({ path, old: await readOld(path) })));
-
-  try {
-    for (const [index, { contents, path }] of files.entries()) {
-      if (isSame(contents, olds[index]?.old)) continue;
-
-      await mkdir(dirname(path), { recursive: true });
-      await writeFile(path, contents);
-    }
-  } catch (error) {
-    await Promise.allSettled(olds.map(({ old, path }) => (old ? writeFile(path, old) : rm(path, { force: true }))));
-
-    throw error;
-  }
-}
+  return details && `${details.dev}:${details.ino}`;
+};
 
 /** The plugin for esbuild. Put it after your other plugins. */
 export function qmlModernJs(): Plugin {
   return {
     name: "qml-modern-js",
-    setup({ initialOptions: options, onEnd, onLoad, onResolve, onStart }) {
-      const { absWorkingDir = process.cwd(), allowOverwrite, loader = {} } = options;
-      const { metafile, write } = callerValues.get(options) ?? options;
+    setup({ esbuild, initialOptions: options, onEnd, onLoad, onResolve }) {
+      if (USED in options) {
+        throw new Error("The plugin already changed these options for another build. Make new options for each build, for example in a function.");
+      }
 
-      callerValues.set(options, { metafile, write });
+      const { absWorkingDir = process.cwd(), allowOverwrite, logLevel = "warning", metafile, write } = options;
+      // esbuild puts it only in the JavaScript that it makes, and not in CSS or in a file that it copies.
+      const mark = `/* ${randomUUID()} */`;
+
+      Object.assign(options, { [USED]: true });
 
       if (options.platform === undefined) {
         options.platform = "neutral";
@@ -65,6 +46,7 @@ export function qmlModernJs(): Plugin {
         "process.env.NODE_ENV": '"production"',
         ...options.define,
       };
+      options.banner = { ...options.banner, js: `${mark}${options.banner?.["js"] ?? ""}` };
       options.bundle = true;
       options.format = "esm";
       options.splitting = false;
@@ -76,51 +58,39 @@ export function qmlModernJs(): Plugin {
       options.metafile = true;
       options.write = false;
 
-      onStart(() => {
-        Object.assign(options, { metafile, write });
-        callerValues.delete(options);
-      });
       onResolve({ filter: new RegExp(`^${RUNTIME}$`) }, ({ kind }) =>
         kind === "require-call" ? { path: RUNTIME, namespace: "qml-modern-js" } : { path: RUNTIME, external: true },
       );
       onLoad({ filter: /./, namespace: "qml-modern-js" }, () => ({ contents: RUNTIME_BRIDGE }));
 
-      // Like esbuild, this takes the loader of the longest extension.
-      const isCopied = (path: string) => {
-        const [, ...parts] = basename(path).split(".");
-        const extension = parts.map((_, index) => `.${parts.slice(index).join(".")}`).find((name) => loader[name]);
-
-        return extension !== undefined && loader[extension] === "copy";
-      };
-
-      // A file that the app imports, such as a picture, has no entry point, and CSS has no exports. A copied file has an
-      // empty list of exports, but a plugin can also give code for a file with the extension of a copied one.
-      const isBundle = ({ entryPoint, exports }: Metafile["outputs"][string]) =>
-        entryPoint !== undefined && exports !== undefined && (exports.length > 0 || !isCopied(entryPoint));
-
       const convertFile = async (file: OutputFile, details: { bytes: number }) => {
-        file.contents = new TextEncoder().encode(await convertForQml(file.text));
+        file.contents = new TextEncoder().encode(await convertForQml(file.text.replace(mark, "")));
         file.hash = createHash("sha256").update(file.contents).digest("base64url");
         details.bytes = file.contents.length;
       };
 
-      const checkPlaces = async (files: OutputFile[], inputs: string[]) => {
+      const writeAll = async (files: OutputFile[], inputs: string[]) => {
         if (files.some(({ path }) => path === STDOUT)) throw new Error("Give esbuild an `outfile` or an `outdir`.");
 
         // esbuild makes this check only when it writes the files itself.
-        if (allowOverwrite) return;
-
-        const sources = new Set(await Promise.all(inputs.map((name) => getRealPath(resolve(absWorkingDir, name)))));
+        const sources = allowOverwrite ? [] : await Promise.all(inputs.map((name) => getIdentity(resolve(absWorkingDir, name))));
 
         for (const { path } of files) {
-          if (sources.has(await getRealPath(path))) throw new Error(`The output ${path} is also an input of the build.`);
+          const identity = await getIdentity(path);
+
+          if (identity && sources.includes(identity)) throw new Error(`The output ${path} is also an input of the build.`);
+        }
+
+        for (const { contents, path } of files) {
+          await mkdir(dirname(path), { recursive: true });
+          await writeFile(path, contents);
         }
       };
 
       onEnd(async (result: BuildResult) => {
         const { errors, metafile: details, outputFiles } = result;
 
-        if (errors.length > 0) return;
+        if (errors.length > 0) return undefined;
 
         if (!details || !outputFiles) {
           throw new Error("The result of the build has no `metafile` or no `outputFiles`. Another plugin removed them, or changed `metafile` or `write`.");
@@ -139,7 +109,7 @@ export function qmlModernJs(): Plugin {
 
           files.push(file);
 
-          if (!isBundle(found[1])) continue;
+          if (!file.text.includes(mark)) continue;
 
           await convertFile(file, found[1]);
 
@@ -148,14 +118,17 @@ export function qmlModernJs(): Plugin {
           }
         }
 
-        if (write !== false) {
-          await checkPlaces(files, Object.keys(details.inputs));
-          await writeFiles(files);
-        }
-
+        if (write !== false) await writeAll(files, Object.keys(details.inputs));
         if (!metafile) Object.assign(result, { metafile: undefined });
 
-        return { warnings: [...missing].map((name) => ({ text: describeMissing(name) })) };
+        const warnings = [...missing].map((name) => ({ text: describeMissing(name) }));
+
+        // esbuild prints no warning that a plugin gives after the build.
+        if (!["silent", "error"].includes(logLevel)) {
+          for (const text of await esbuild.formatMessages(warnings, { kind: "warning" })) console.warn(text);
+        }
+
+        return { warnings };
       });
     },
   };
