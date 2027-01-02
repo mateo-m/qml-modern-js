@@ -7,9 +7,10 @@ import type { BuildResult, Metafile, OutputFile, Plugin } from "esbuild";
 import { RUNTIME, RUNTIME_BRIDGE, convertForQml, describeMissing } from "./convert.ts";
 
 const STDOUT = "<stdout>";
+const NAMESPACE = "qml-modern-js";
 
 // A copy of the options, such as `{ ...options }`, also has it.
-const USED = Symbol.for("qml-modern-js");
+const USED = Symbol.for(NAMESPACE);
 
 /** Two paths of the same file give the same text, also through a link. */
 const getIdentity = async (path: string) => {
@@ -25,31 +26,18 @@ const listPaths = (name: string) => {
   return [name, ...ends.map((end) => name.slice(0, end))];
 };
 
-// As a banner, esbuild puts it only in the code that it makes. It is the same in each build, because the hash in the name of a file depends on it.
-const MARK = "/* qml-modern-js converts this file */";
+// An empty module that esbuild adds to each file of code, and not to CSS or to a file that it only copies.
+const MARK = `${NAMESPACE}:code`;
 
-/** esbuild also lists CSS, and files that it only copies. Another plugin can already have changed the contents and the `bytes` of the output. */
-const isCode = ({ contents, path, text }: OutputFile, { entryPoint, exports, inputs }: Metafile["outputs"][string], sources: Metafile["inputs"]) => {
-  if (entryPoint === undefined || exports === undefined) return false;
-  if (exports.length > 0) return true;
-
-  const [first, ...others] = Object.entries(inputs);
-
-  // Only code can have another length than its source, or more than one source.
-  if (first === undefined || others.length > 0 || first[1].bytesInOutput !== sources[first[0]]?.bytes) return true;
-  if (contents.length === first[1].bytesInOutput) return false;
-  if (text.includes(MARK)) return true;
-
-  throw new Error(
-    `Another plugin changed ${path}. The file has no exports, so nothing tells if it is code or a copy. Leave this file out of the other plugin.`,
-  );
-};
+/** The list of imports says it. Another plugin can already have changed the contents and the size of the output. */
+const isCode = ({ entryPoint = "", exports = [] }: Metafile["outputs"][string], sources: Metafile["inputs"]) =>
+  exports.length > 0 || sources[entryPoint]?.imports.some(({ path }) => path === MARK) === true;
 
 /** The plugin for esbuild. Put it after your other plugins. */
 export function qmlModernJs(): Plugin {
   return {
     name: "qml-modern-js",
-    setup({ esbuild, initialOptions: options, onEnd, onLoad, onResolve }) {
+    setup({ esbuild, initialOptions: options, onEnd, onLoad, onResolve, onStart }) {
       if (USED in options) {
         throw new Error("The plugin already changed these options for another build. Make new options for each build, for example in a function.");
       }
@@ -71,7 +59,7 @@ export function qmlModernJs(): Plugin {
         "process.env.NODE_ENV": '"production"',
         ...options.define,
       };
-      options.banner = { ...options.banner, js: `${options.banner?.["js"] ?? ""}\n${MARK}` };
+      options.inject = [...(options.inject ?? []), MARK];
       options.bundle = true;
       options.format = "esm";
       options.splitting = false;
@@ -83,10 +71,20 @@ export function qmlModernJs(): Plugin {
       options.metafile = true;
       options.write = false;
 
+      let hasMark = false;
+
+      onStart(() => {
+        hasMark = false;
+      });
+      onResolve({ filter: new RegExp(`^${MARK}$`) }, () => {
+        hasMark = true;
+
+        return { path: MARK, namespace: NAMESPACE };
+      });
       onResolve({ filter: new RegExp(`^${RUNTIME}$`) }, ({ kind }) =>
-        kind === "require-call" ? { path: RUNTIME, namespace: "qml-modern-js" } : { path: RUNTIME, external: true },
+        kind === "require-call" ? { path: RUNTIME, namespace: NAMESPACE } : { path: RUNTIME, external: true },
       );
-      onLoad({ filter: /./, namespace: "qml-modern-js" }, () => ({ contents: RUNTIME_BRIDGE }));
+      onLoad({ filter: /./, namespace: NAMESPACE }, ({ path }) => ({ contents: path === MARK ? "" : RUNTIME_BRIDGE }));
 
       const convertFile = async (file: OutputFile, details: { bytes: number }) => {
         file.contents = new TextEncoder().encode(await convertForQml(file.text));
@@ -121,6 +119,8 @@ export function qmlModernJs(): Plugin {
           throw new Error("The result of the build has no `metafile` or no `outputFiles`. Another plugin removed them, or changed `metafile` or `write`.");
         }
 
+        if (!hasMark) throw new Error(`Another plugin gave its own answer for the import ${MARK}, or removed it from \`inject\`. Leave it to this plugin.`);
+
         const outputs = Object.entries(details.outputs);
         // Another plugin can add a file to the result. esbuild does not write such a file.
         const files: OutputFile[] = [];
@@ -134,7 +134,7 @@ export function qmlModernJs(): Plugin {
 
           files.push(file);
 
-          if (!isCode(file, found[1], details.inputs)) continue;
+          if (!isCode(found[1], details.inputs)) continue;
 
           await convertFile(file, found[1]);
 

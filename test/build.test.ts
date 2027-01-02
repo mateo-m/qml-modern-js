@@ -518,26 +518,79 @@ test.each(["export const greet = (name) => `Hello ${name}!`;", "globalThis.greet
 );
 
 test(
-  "esbuild tells a script from a copy of the same length, and stops when another plugin makes this impossible",
+  "esbuild converts a script and leaves a copy alone, whatever an earlier plugin does to them",
   async () => {
     const script = join(folder, "same-length.js");
     const worker = join(folder, "same-length.worker.js");
-    const outdir = join(folder, "same-length");
     const code = "WorkerScript.onMessage = (e) => WorkerScript.sendMessage(`Hello ${e}!`);\n";
-    const options: BuildOptions = { outdir, loader: { ".worker.js": "copy" }, logLevel: "silent" };
-    const shorten = changeOutputs(async (text) => (await transform(text, { minify: true })).code);
-    const sign = changeOutputs(async (text) => `// Mine\n${text}`);
+    const changes = [
+      async (text: string) => text,
+      async (text: string) => (await transform(text, { minify: true })).code,
+      // This removes each comment, and the script then has the length of its source.
+      async (text: string) => (await transform(text, { target: "es2017" })).code,
+      async (text: string) => `// Mine\n${text}`,
+    ];
 
     for (const path of [script, worker]) await Bun.write(path, code);
 
-    for (const [entryPoint, plugin] of [[script, shorten], [worker, shorten], [worker, sign]] as const) {
-      await expect(build({ ...options, entryPoints: [entryPoint], plugins: [plugin, qmlModernJs()] })).rejects.toThrow("out of the other plugin");
-    }
+    for (const [index, change] of changes.entries()) {
+      const outdir = join(folder, `same-length-${index}`);
 
-    expect(existsSync(outdir)).toBe(false);
-    await build({ ...options, entryPoints: [script, worker], plugins: [qmlModernJs()] });
-    expect(readText(join(outdir, "same-length.mjs"))).toContain(".concat(");
-    expect(readText(join(outdir, "same-length.worker.js"))).toBe(code);
+      await build({
+        entryPoints: [script, worker],
+        outdir,
+        loader: { ".worker.js": "copy" },
+        plugins: [changeOutputs(change), qmlModernJs()],
+      });
+      expect(readText(join(outdir, "same-length.mjs"))).toContain(".concat(");
+      expect(readText(join(outdir, "same-length.worker.js"))).toBe(await change(code));
+    }
+  },
+  BUILD_LIMIT_MS,
+);
+
+test(
+  "esbuild keeps your own list of files to inject",
+  async () => {
+    const shim = join(folder, "shim.js");
+
+    await Bun.write(shim, "export const shared = (name) => `Hello ${name}!`;");
+    await Bun.write(entry, 'globalThis.greeting = shared("you");');
+    await build({ entryPoints: [entry], outfile, inject: [shim], plugins: [qmlModernJs()] });
+
+    expect(readText(outfile)).toContain(".concat(");
+  },
+  BUILD_LIMIT_MS,
+);
+
+const answerForMark: Plugin = {
+  name: "answer",
+  setup({ onLoad, onResolve }) {
+    onResolve({ filter: /^qml-modern-js:/ }, ({ path }) => ({ path, namespace: "answer" }));
+    onLoad({ filter: /./, namespace: "answer" }, () => ({ contents: "" }));
+  },
+};
+
+const removeMark: Plugin = {
+  name: "remove",
+  setup({ initialOptions }) {
+    initialOptions.inject = [];
+  },
+};
+
+test.each([
+  ["answers for", () => [answerForMark, qmlModernJs()]],
+  ["removes", () => [qmlModernJs(), removeMark]],
+] as const)(
+  "esbuild stops when another plugin %s the module that marks code",
+  async (_, getPlugins) => {
+    const stopped = join(folder, "stopped.mjs");
+
+    await Bun.write(entry, "export const greet = (name) => `Hello ${name}!`;");
+    await expect(build({ entryPoints: [entry], outfile: stopped, logLevel: "silent", plugins: getPlugins() })).rejects.toThrow(
+      "Another plugin gave its own answer",
+    );
+    expect(existsSync(stopped)).toBe(false);
   },
   BUILD_LIMIT_MS,
 );
@@ -891,7 +944,7 @@ test(
   BUILD_LIMIT_MS,
 );
 
-test.each(["/*! This library uses Object.defineProperty */", "/*! @license (?<=a) */", "//! new WeakMap"])(
+test.each(["/*! This library uses Object.defineProperty */", "/*! @license (?<=a) */", "//! new WeakMap", "/*!*/\n//! @license /*!*/ new WeakMap"])(
   "the comment %s is not code",
   async (comment) => {
     expect(await convertForQml(`${comment}\nexport const one = 1;`)).toContain(comment.slice(3).replace("*/", "").trim());
