@@ -150,7 +150,7 @@ export function qmlModernJs(): Plugin {
           if (!isNameless && !maps.has(`${found[0]}.map`)) {
             if (isCopy(found[1], details, maps.size > 0)) continue;
 
-            throw new Error(`The source map of ${found[0]} is not in \`metafile\`. Another plugin removed it. This plugin needs it, and removes it later.`);
+            throw new Error(`The source map of ${found[0]} is not in \`metafile\`. Another plugin removed it, or changed a copied file in a build without code. This plugin needs the source map, and removes it later.`);
           }
 
           await convertFile(file, found[1]);

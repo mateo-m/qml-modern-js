@@ -1,8 +1,9 @@
+import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 
 import { transformAsync } from "@babel/core";
 import { build } from "esbuild";
-import type { BuildResult } from "esbuild";
+import type { BuildResult, Plugin } from "esbuild";
 
 import { createQmlClosurePlugin } from "./closures.ts";
 import { createDisplayNames, createScripts } from "./display-names.ts";
@@ -29,6 +30,15 @@ const findRuntimeFile = (name: string) =>
 const UNSAFE_CALL = /\bnew Weak(?:Map|Set)\b|\bObject\.definePropert(?:y|ies)\b/;
 
 const LOOKBEHIND = /.{0,40}\(\?<[=!].{0,40}/;
+
+// This file of `@exodus/bytes` looks for the text classes of the engine on `globalThis`, and then uses them by their short names. The build gives these names to the classes of the package itself, which would then call themselves. So the file sees an empty object, whatever the engine or the app has there.
+const textPlugin: Plugin = {
+  name: "text-without-the-engine",
+  setup: ({ onLoad }) =>
+    onLoad({ filter: /[/\\]@exodus[/\\]bytes[/\\]fallback[/\\]platform\.native\.js$/ }, async ({ path }) => ({
+      contents: `const globalThis = {};\n${await readFile(path, "utf8")}`,
+    })),
+};
 
 function readCode(result: BuildResult) {
   const [output] = result.outputFiles ?? [];
@@ -96,6 +106,7 @@ export async function convertForQml(bundle: string) {
     legalComments: "inline",
     // The app and the injected files must share one copy of the runtime, or the timers of the app never reach `setTimeout`.
     alias: { [RUNTIME]: findRuntimeFile("index") },
+    plugins: [textPlugin],
     define: {
       // esbuild stops with an internal error when `define` has an object and `inject` has files. So the value is JSON text.
       HOST_DISPLAY_NAMES: JSON.stringify(JSON.stringify(createDisplayNames())),

@@ -65,11 +65,29 @@ test.each(names)(
 );
 
 test.each(names)(
+  "with %s, the text classes do not use the ones that an app puts on globalThis",
+  async (name) => {
+    await buildWith(name, `
+      class Other {}
+
+      Object.assign(globalThis, { TextDecoder: Other, TextEncoder: Other });
+      export const copy = (text: string) => new TextDecoder().decode(new TextEncoder().encode(text));
+    `);
+
+    const { copy } = await load();
+
+    expect(copy("aé€😀")).toBe("aé€😀");
+  },
+  BUILD_LIMIT_MS,
+);
+
+test.each(names)(
   "with %s, an app can put the text classes on globalThis",
   async (name) => {
     await buildWith(name, `
-      if (!globalThis.TextDecoder) globalThis.TextDecoder = TextDecoder;
-      if (!globalThis.TextEncoder) globalThis.TextEncoder = TextEncoder;
+      for (const [key, value] of Object.entries({ TextDecoder, TextEncoder })) {
+        if (!(key in globalThis)) Object.assign(globalThis, { [key]: value });
+      }
 
       const encoder = new globalThis.TextEncoder();
       const decoder = new globalThis.TextDecoder();

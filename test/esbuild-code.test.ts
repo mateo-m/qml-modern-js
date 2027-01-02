@@ -335,7 +335,7 @@ test.each(["export const greet = (name) => `Hello ${name}!`;", "globalThis.greet
 
     const building = build({ entryPoints: [entry], outdir: removed, logLevel: "silent", plugins: [hideMaps, qmlModernJs()] });
 
-    await expect(building).rejects.toThrow("Another plugin removed it");
+    await expect(building).rejects.toThrow("The source map of");
     expect(existsSync(removed)).toBe(false);
   },
   BUILD_LIMIT_MS,
