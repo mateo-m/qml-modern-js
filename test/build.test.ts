@@ -232,6 +232,26 @@ test(
 );
 
 test(
+  "esbuild gives a file the same hash in each build, and leaves no mark in it",
+  async () => {
+    const getFile = async () => {
+      const options: BuildOptions = { entryPoints: [entry], outdir: folder, entryNames: "[name]-[hash]", write: false };
+      const { outputFiles } = await build({ ...options, plugins: [qmlModernJs()] });
+
+      return outputFiles?.[0];
+    };
+
+    await Bun.write(entry, "export const one = 1;");
+
+    const first = await getFile();
+
+    expect((await getFile())?.path).toBe(first?.path);
+    expect(first?.text).not.toContain("converts this file");
+  },
+  BUILD_LIMIT_MS,
+);
+
+test(
   "esbuild copies a QML file next to the code",
   async () => {
     const screen = join(folder, "Screen.qml");
