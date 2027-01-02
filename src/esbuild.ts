@@ -28,16 +28,21 @@ const listPaths = (name: string) => {
 // As a banner, esbuild puts it only in the code that it makes. It is the same in each build, because the hash in the name of a file depends on it.
 const MARK = "/* qml-modern-js converts this file */";
 
-/** esbuild also lists CSS, and files that it only copies. Another plugin can already have changed the text and `bytes` of the output. */
-const isCode = ({ bytes, entryPoint, exports, inputs }: Metafile["outputs"][string], sources: Metafile["inputs"], text: string) => {
+/** esbuild also lists CSS, and files that it only copies. Another plugin can already have changed the contents and the `bytes` of the output. */
+const isCode = ({ contents, path, text }: OutputFile, { entryPoint, exports, inputs }: Metafile["outputs"][string], sources: Metafile["inputs"]) => {
   if (entryPoint === undefined || exports === undefined) return false;
   if (exports.length > 0) return true;
 
   const [first, ...others] = Object.entries(inputs);
-  const isWhole = first !== undefined && others.length === 0 && first[1].bytesInOutput === sources[first[0]]?.bytes;
 
-  // Code can also be as long as its source. Then only the banner tells it from a copy.
-  return !isWhole || (bytes > first[1].bytesInOutput && text.includes(MARK));
+  // Only code can have another length than its source, or more than one source.
+  if (first === undefined || others.length > 0 || first[1].bytesInOutput !== sources[first[0]]?.bytes) return true;
+  if (contents.length === first[1].bytesInOutput) return false;
+  if (text.includes(MARK)) return true;
+
+  throw new Error(
+    `Another plugin changed ${path}. The file has no exports, so nothing tells if it is code or a copy. Leave this file out of the other plugin.`,
+  );
 };
 
 /** The plugin for esbuild. Put it after your other plugins. */
@@ -129,7 +134,7 @@ export function qmlModernJs(): Plugin {
 
           files.push(file);
 
-          if (!isCode(found[1], details.inputs, file.text)) continue;
+          if (!isCode(file, found[1], details.inputs)) continue;
 
           await convertFile(file, found[1]);
 

@@ -164,7 +164,7 @@ export async function convertForQml(bundle: string) {
   if (code === undefined || code === null) throw new Error("Babel gave no bundle.");
 
   // The license of a package can have a name that is not safe in code.
-  const ownCode = notices.reduce((rest, text) => rest.replaceAll(text, ""), code);
+  const ownCode = notices.reduce((rest, text) => rest.replaceAll(`/*${text}*/`, "").replaceAll(`//${text}\n`, "\n"), `${code}\n`);
   const unsafeCall = UNSAFE_CALL.exec(ownCode);
 
   if (unsafeCall !== null) {

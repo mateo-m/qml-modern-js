@@ -518,26 +518,26 @@ test.each(["export const greet = (name) => `Hello ${name}!`;", "globalThis.greet
 );
 
 test(
-  "esbuild converts a script that is as long as its source, and keeps a copy that another plugin made longer",
+  "esbuild tells a script from a copy of the same length, and stops when another plugin makes this impossible",
   async () => {
     const script = join(folder, "same-length.js");
     const worker = join(folder, "same-length.worker.js");
-    const code = "globalThis.greet = (e) => `Hello ${e}!`;\n";
+    const outdir = join(folder, "same-length");
+    const code = "WorkerScript.onMessage = (e) => WorkerScript.sendMessage(`Hello ${e}!`);\n";
+    const options: BuildOptions = { outdir, loader: { ".worker.js": "copy" }, logLevel: "silent" };
+    const shorten = changeOutputs(async (text) => (await transform(text, { minify: true })).code);
+    const sign = changeOutputs(async (text) => `// Mine\n${text}`);
 
     for (const path of [script, worker]) await Bun.write(path, code);
 
-    const options: BuildOptions = {
-      entryPoints: [script, worker],
-      outdir: join(folder, "same-length"),
-      loader: { ".worker.js": "copy" },
-      write: false,
-    };
-    const first = await build({ ...options, plugins: [qmlModernJs()] });
-    const second = await build({ ...options, plugins: [changeOutputs(async (text) => `// Mine\n${text}`), qmlModernJs()] });
+    for (const [entryPoint, plugin] of [[script, shorten], [worker, shorten], [worker, sign]] as const) {
+      await expect(build({ ...options, entryPoints: [entryPoint], plugins: [plugin, qmlModernJs()] })).rejects.toThrow("out of the other plugin");
+    }
 
-    for (const { outputFiles = [] } of [first, second]) expect(outputFiles[0]?.text).toContain(".concat(");
-    expect(first.outputFiles?.[1]?.text).toBe(code);
-    expect(second.outputFiles?.[1]?.text).toBe(`// Mine\n${code}`);
+    expect(existsSync(outdir)).toBe(false);
+    await build({ ...options, entryPoints: [script, worker], plugins: [qmlModernJs()] });
+    expect(readText(join(outdir, "same-length.mjs"))).toContain(".concat(");
+    expect(readText(join(outdir, "same-length.worker.js"))).toBe(code);
   },
   BUILD_LIMIT_MS,
 );
@@ -895,6 +895,14 @@ test.each(["/*! This library uses Object.defineProperty */", "/*! @license (?<=a
   "the comment %s is not code",
   async (comment) => {
     expect(await convertForQml(`${comment}\nexport const one = 1;`)).toContain(comment.slice(3).replace("*/", "").trim());
+  },
+  BUILD_LIMIT_MS,
+);
+
+test.each(["//!", "/*!*/"])(
+  "the comment %s does not hide a lookbehind",
+  async (comment) => {
+    await expect(convertForQml(`${comment}\nexport const find = (text) => /(?<!a)b/.test(text);`)).rejects.toThrow("lookbehind");
   },
   BUILD_LIMIT_MS,
 );
