@@ -27,9 +27,6 @@ const packageFolder = join(import.meta.dirname, "..");
 const findRuntimeFile = (name: string) =>
   join(import.meta.dirname, "runtime", `${name}${extname(import.meta.filename)}`);
 
-/** The plugin for esbuild puts a call of this name in the code, and the conversion removes it. The end of the name is random, so that no app has it. */
-export const CODE_MARK = "qmlModernJsCode_b5f04c7e";
-
 const UNSAFE_CALL = /\bnew Weak(?:Map|Set)\b|\bObject\.definePropert(?:y|ies)\b/;
 
 const LOOKBEHIND = /.{0,40}\(\?<[=!].{0,40}/;
@@ -111,7 +108,6 @@ export async function convertForQml(bundle: string) {
     alias: { [RUNTIME]: findRuntimeFile("index") },
     plugins: [textPlugin],
     define: {
-      [CODE_MARK]: "undefined",
       // esbuild stops with an internal error when `define` has an object and `inject` has files. So the value is JSON text.
       HOST_DISPLAY_NAMES: JSON.stringify(JSON.stringify(createDisplayNames())),
       HOST_SCRIPTS: JSON.stringify(createScripts()),

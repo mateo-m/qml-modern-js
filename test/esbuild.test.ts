@@ -79,7 +79,6 @@ test(
     const first = await getFile();
 
     expect((await getFile())?.path).toBe(first?.path);
-    expect(first?.text).not.toContain("qmlModernJsCode");
   },
   BUILD_LIMIT_MS,
 );

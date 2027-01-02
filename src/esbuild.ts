@@ -2,9 +2,11 @@ import { createHash } from "node:crypto";
 import { mkdir, realpath, stat, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
-import type { BuildResult, Metafile, OutputFile, Plugin } from "esbuild";
+import type { BuildOptions, BuildResult, Metafile, OutputFile, Plugin } from "esbuild";
 
-import { CODE_MARK, RUNTIME, RUNTIME_BRIDGE, convertForQml, describeMissing } from "./convert.ts";
+import { RUNTIME, RUNTIME_BRIDGE, convertForQml, describeMissing } from "./convert.ts";
+
+type Output = Metafile["outputs"][string];
 
 const STDOUT = "<stdout>";
 const NAMESPACE = "qml-modern-js";
@@ -26,27 +28,35 @@ const listPaths = (name: string) => {
   return [name, ...ends.map((end) => name.slice(0, end))];
 };
 
-// esbuild puts a banner in each file of code, and in no file that it only copies. Nothing else in the result tells these two apart for sure. Another plugin can change the code first, so the mark is a call: a minifier cannot know what it does, and keeps it. In a footer, it could be after a `throw`, where a minifier removes it.
-const MARK_CALL = `${CODE_MARK}?.();`;
+// esbuild adds each injected file to each file of code that it reads, and lists it in `metafile` as an import. It adds nothing to a file that it only copies.
+const EMPTY = "./qml-modern-js-empty";
 
-/** Only the first line of a file can start with `#!`. */
-const addMark = (banner: string) => {
-  const start = banner.match(/^#!.*/)?.[0] ?? "";
+/** As in esbuild, the longest extension counts. */
+const isCopyLoader = (name: string, loader: Record<string, string> = {}) => {
+  const [extension] = Object.keys(loader)
+    .filter((key) => key && name.endsWith(key))
+    .toSorted((first, second) => second.length - first.length);
 
-  return [start, MARK_CALL, banner.slice(start.length)].join("\n");
+  return extension !== undefined && loader[extension] === "copy";
 };
 
-const hasMark = ({ contents }: OutputFile) => Buffer.from(contents.buffer, contents.byteOffset, contents.byteLength).includes(CODE_MARK);
+const isCopied = (name: string, { bytes, inputs }: Output, { inputs: sources }: Metafile, { inject, loader }: BuildOptions) => {
+  // esbuild injects nothing into the injected files themselves, and one of them can also be an entry point.
+  if (!inject?.some((path) => path !== EMPTY)) return true;
 
-/** esbuild copies a file as it is. Its file of legal comments has no input. */
-const isCopy = ({ exports, inputs }: Metafile["outputs"][string], details: Metafile) => {
-  const parts = Object.entries(inputs);
+  const size = inputs[name]?.bytesInOutput;
 
-  return (
-    exports.length === 0 &&
-    parts.length < 2 &&
-    parts.every(([name, { bytesInOutput }]) => details.inputs[name]?.format === undefined && details.inputs[name]?.bytes === bytesInOutput)
-  );
+  // A copy has the size of its file. Code is longer than its parts, because esbuild adds a comment or a line end. But another plugin can change a copy, and then report the new size.
+  return size === sources[name]?.bytes && (size === bytes || isCopyLoader(name, loader));
+};
+
+const isCode = (output: Output, details: Metafile, options: BuildOptions) => {
+  // CSS has no `exports`.
+  if (!output.exports) return false;
+  // JSON and text become code, but have no import.
+  if (output.exports.length > 0) return true;
+
+  return Object.keys(output.inputs).some((name) => details.inputs[name]?.imports.length || !isCopied(name, output, details, options));
 };
 
 /** The plugin for esbuild. Put it after your other plugins. */
@@ -82,17 +92,18 @@ export function qmlModernJs(): Plugin {
       // Without this, esbuild writes the path of each CommonJS file into the bundle.
       options.minifyIdentifiers = true;
       options.sourcemap = false;
-      options.banner = { ...options.banner, js: addMark(options.banner?.js ?? "") };
+      options.inject = [...(options.inject ?? []), EMPTY];
       options.metafile = true;
       options.write = false;
 
       onStart(() => {
-        if (options.sourcemap || !options.banner?.js?.includes(MARK_CALL)) throw new Error("Another plugin changed `sourcemap` or `banner`. Put this plugin after it.");
+        if (options.sourcemap || !options.inject?.includes(EMPTY)) throw new Error("Another plugin changed `sourcemap` or `inject`. Put this plugin after it.");
       });
       onResolve({ filter: new RegExp(`^${RUNTIME}$`) }, ({ kind }) =>
         kind === "require-call" ? { path: RUNTIME, namespace: NAMESPACE } : { path: RUNTIME, external: true },
       );
-      onLoad({ filter: /./, namespace: NAMESPACE }, () => ({ contents: RUNTIME_BRIDGE }));
+      onResolve({ filter: new RegExp(`^${EMPTY}$`) }, () => ({ path: EMPTY, namespace: NAMESPACE }));
+      onLoad({ filter: /./, namespace: NAMESPACE }, ({ path }) => ({ contents: path === RUNTIME ? RUNTIME_BRIDGE : "" }));
 
       const convertFile = async (file: OutputFile, details: { bytes: number }) => {
         file.contents = new TextEncoder().encode(await convertForQml(file.text));
@@ -142,14 +153,7 @@ export function qmlModernJs(): Plugin {
 
           files.push(file);
 
-          // CSS has no `exports`.
-          if (!found[1].exports) continue;
-
-          if (!hasMark(file)) {
-            if (isCopy(found[1], details)) continue;
-
-            throw new Error(`Another plugin replaced the code of ${found[0]}. Put this plugin before it, or let it change the code that esbuild gives.`);
-          }
+          if (!isCode(found[1], details, options)) continue;
 
           await convertFile(file, found[1]);
 

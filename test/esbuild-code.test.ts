@@ -129,7 +129,6 @@ test(
       const converted = readText(join(outdir, "same-length.mjs"));
 
       expect(converted).toContain(".concat(");
-      expect(converted).not.toContain("qmlModernJsCode");
       expect(readText(join(outdir, "same-length.worker.js"))).toBe(await change(code));
 
       const copies = join(folder, `copies-${index}`);
@@ -181,6 +180,41 @@ test(
   BUILD_LIMIT_MS,
 );
 
+test(
+  "esbuild tells a copy from a script that is also injected, whatever an earlier plugin does to them",
+  async () => {
+    const source = join(folder, "injected-lengths");
+    // esbuild gives this code back with the same length.
+    const code = "globalThis.greet = (e) => `Hello ${e}!`;\n";
+    const notice = async (text: string) => `/* Mine */\n${text}`;
+
+    for (const name of ["shim.js", "copy.worker.js"]) await Bun.write(join(source, name), code);
+
+    for (const [minify, change] of [
+      [false, async (text: string) => text],
+      [false, notice],
+      [true, async (text: string) => text],
+      [true, notice],
+    ] satisfies [boolean, (text: string) => Promise<string>][]) {
+      const { outputFiles } = await build({
+        absWorkingDir: source,
+        entryPoints: ["./shim.js", "./copy.worker.js"],
+        inject: ["./shim.js"],
+        loader: { ".worker.js": "copy" },
+        minify,
+        outdir: "out",
+        plugins: [changeOutputs(change), qmlModernJs()],
+        write: false,
+      });
+      const [script, copy] = outputFiles.map(({ text }) => text);
+
+      expect(script).toContain(".concat(");
+      expect(copy).toBe(await change(code));
+    }
+  },
+  BUILD_LIMIT_MS,
+);
+
 const worker = "WorkerScript.onMessage = (e) => WorkerScript.sendMessage(`Hello ${e}!`);";
 
 const serveWorkers: Plugin = {
@@ -197,6 +231,8 @@ const copyRaw: Plugin = {
   name: "raw",
   setup({ onLoad, onResolve }) {
     onResolve({ filter: /\?raw$/ }, ({ path, resolveDir }) => ({ path: join(resolveDir, path.slice(0, -4)), suffix: "?raw" }));
+    onResolve({ filter: /^raw:/ }, ({ path }) => ({ path: path.slice(4), namespace: "raw" }));
+    onLoad({ filter: /./, namespace: "raw" }, () => ({ contents: worker, loader: "copy" }));
     onLoad({ filter: /last\.js$/ }, ({ suffix }) => (suffix === "?raw" ? { contents: worker, loader: "copy" } : undefined));
   },
 };
@@ -208,6 +244,7 @@ test.each([
   ["at a path without a file", { code: "generated", other: "./other.js" }, {}],
   ["with a longer extension than a copied file", { code: "./special.worker.js", copy: "./last.js" }, { ".worker.js": "js", ".js": "copy" }],
   ["next to a raw copy", { code: "./last.js", copy: "./last.js?raw" }, {}],
+  ["next to a copy with the same name from a plugin", { code: "virtual:last", copy: "raw:last" }, {}],
 ] satisfies [string, Record<"code", string> & Record<string, string>, BuildOptions["loader"]][])(
   "esbuild converts a script that is also injected, %s",
   async (_, entryPoints, loader) => {
@@ -346,18 +383,48 @@ test(
   BUILD_LIMIT_MS,
 );
 
+test.each(["export const greet = (name) => `Hello ${name}!`;", "globalThis.greet = (name) => `Hello ${name}!`;"])(
+  "esbuild converts the code that an earlier plugin puts in the place of its own: %s",
+  async (code) => {
+    await Bun.write(entry, "export const greet = () => 1;");
+    await build({ entryPoints: [entry], outfile, plugins: [changeOutputs(async () => code), qmlModernJs()] });
+
+    expect(readText(outfile)).toContain(".concat(");
+  },
+  BUILD_LIMIT_MS,
+);
+
 test(
-  "esbuild stops when an earlier plugin replaces its code",
+  "esbuild gives other plugins its own code, with nothing added",
   async () => {
-    const replaced = join(folder, "replaced");
-    const replace = changeOutputs(async () => "export const greet = () => `Hello`;");
+    const code = '"use client";WorkerScript.onMessage=e=>WorkerScript.sendMessage(e);\n';
+    const seen: string[] = [];
+    const read = changeOutputs(async (text) => {
+      seen.push(text);
 
-    await Bun.write(entry, "export const greet = (name) => `Hello ${name}!`;");
+      return text;
+    });
 
-    const building = build({ entryPoints: [entry], outdir: replaced, logLevel: "silent", plugins: [replace, qmlModernJs()] });
+    await Bun.write(entry, code);
+    await build({ entryPoints: [entry], outfile, minify: true, plugins: [read, qmlModernJs()] });
 
-    await expect(building).rejects.toThrow("Another plugin replaced the code of");
-    expect(existsSync(replaced)).toBe(false);
+    expect(seen).toEqual([code]);
+    expect(readText(outfile)).toContain("use client");
+  },
+  BUILD_LIMIT_MS,
+);
+
+test(
+  "esbuild keeps a condition that an earlier plugin puts before the code",
+  async () => {
+    const guarded = join(folder, "guarded.mjs");
+    const guard = changeOutputs(async (code) => `if (typeof WorkerScript !== "undefined")\n${code}`);
+
+    await Bun.write(entry, "WorkerScript.onMessage = (e) => WorkerScript.sendMessage(`Hello ${e}!`);");
+    await build({ entryPoints: [entry], outfile: guarded, plugins: [guard, qmlModernJs()] });
+    expect(readText(guarded)).toContain(".concat(");
+    // Without the condition, this throws for the missing `WorkerScript`.
+    await import(pathToFileURL(guarded).href);
   },
   BUILD_LIMIT_MS,
 );
@@ -367,6 +434,7 @@ test.each([
   { banner: "var globalThis = globalThis || this;", footer: "" },
   { banner: "if (typeof WorkerScript !== 'undefined')", footer: "" },
   { banner: "", footer: "var globalThis = 1" },
+  { banner: '"Copyright Example";', footer: "" },
 ])(
   "esbuild keeps what your banner and footer do: %p",
   async ({ banner, footer }) => {
@@ -379,7 +447,7 @@ test.each([
     const code = readText(marked);
 
     expect(code).toContain(".concat(");
-    expect(code).not.toContain("qmlModernJsCode");
+    if (banner.includes("Copyright")) expect(code).toContain("Copyright Example");
     expect(options).toEqual({ banner: { js: banner }, footer: { js: footer } });
     // Without the condition of the banner, this throws for the missing `WorkerScript`.
     if (banner.startsWith("if")) await import(pathToFileURL(marked).href);
@@ -414,7 +482,6 @@ test.each(["", "export const reason = 1;"])(
 
     expect(code).toContain("Not available");
     expect(code).not.toContain(".at(-1)");
-    expect(code).not.toContain("qmlModernJsCode");
   },
   BUILD_LIMIT_MS,
 );
@@ -433,7 +500,7 @@ test(
   BUILD_LIMIT_MS,
 );
 
-test.each([{ sourcemap: "inline" }, { banner: { js: "// Mine" } }] satisfies BuildOptions[])(
+test.each([{ sourcemap: "inline" }, { inject: [] }] satisfies BuildOptions[])(
   "esbuild stops when a later plugin sets %p",
   async (option) => {
     const stopped = join(folder, "stopped.mjs");
