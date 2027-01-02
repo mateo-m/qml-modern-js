@@ -1,5 +1,5 @@
 {
- "wiki": "208413d813df815719d05ca510becabfa3c33062",
+ "wiki": "6dba2f8ba14dab943679bd2f03c406a272291f86",
  "files": {
   ".github/actions/check/action.yml": "d89ae93692be",
   ".github/workflows/ci.yml": "ee80cf35a883",
@@ -8,10 +8,10 @@
   "LICENSE": "",
   "package.json": "7262670c5c27",
   "src/closures.ts": "09cc8cac43b8",
-  "src/convert.ts": "39709576d3a6",
+  "src/convert.ts": "baa2f660a89c",
   "src/declarations.ts": "02ec82fbfa83",
   "src/display-names.ts": "8517b5bc0fc7",
-  "src/esbuild.ts": "d380457ab7f8",
+  "src/esbuild.ts": "397d2cbb9109",
   "src/index.ts": "d130b09c1f0c",
   "src/iteration.ts": "1e7b661db211",
   "src/returns.ts": "f04f2451ff3e",
@@ -33,7 +33,7 @@
   "src/runtime/weak-collections.ts": "ef64ec3fafc1",
   "src/runtime/web.ts": "1cf471e9049f",
   "src/syntax.ts": "cf0e77076227",
-  "src/vite.ts": "0a2130539541",
+  "src/vite.ts": "f53598ed619f",
   "tools/build.ts": "8c03adcf463b",
   "tsconfig.build.json": "795df376e8e1",
   "tsconfig.json": "b11177c00c7f",
@@ -181,7 +181,7 @@
    }
   },
   "Getting-started#install": {
-   "text": "0a371d801a7d",
+   "text": "d1c7677cc2e0",
    "code": {
     "package.json#devDependencies.vite": "9dcaa658c62b",
     "package.json#files": "669971d91860",
@@ -237,10 +237,14 @@
     "example/vite.config.ts": "288893cc5a6e",
     "src/convert.ts#RUNTIME": "8cd4595f7f89",
     "src/convert.ts#RUNTIME_BRIDGE": "ef81bc93193c",
+    "src/convert.ts#describeMissing": "de7c1689d149",
     "src/esbuild.ts#STDOUT": "01f76a963390",
-    "src/esbuild.ts#qmlModernJs": "d84694d00549",
+    "src/esbuild.ts#callerValues": "7b45f5e56244",
+    "src/esbuild.ts#getRealPath": "c02d42dd1d25",
+    "src/esbuild.ts#qmlModernJs": "6566161bd906",
+    "src/esbuild.ts#writeFiles": "18bffc6af4cf",
     "src/vite.ts#BRIDGE": "b269547e8a1a",
-    "src/vite.ts#qmlModernJs": "ade03dfdd04a",
+    "src/vite.ts#qmlModernJs": "b7c321e6a765",
     "tools/build.ts": "6c8bb76160da",
     "tools/build.ts#compiler": "353420921b7b",
     "tools/build.ts#packageFolder": "9743b733acd2"
@@ -1182,15 +1186,19 @@
    "code": {
     "src/convert.ts#RUNTIME": "8cd4595f7f89",
     "src/convert.ts#RUNTIME_BRIDGE": "ef81bc93193c",
+    "src/convert.ts#describeMissing": "de7c1689d149",
     "src/esbuild.ts#STDOUT": "01f76a963390",
-    "src/esbuild.ts#qmlModernJs": "d84694d00549",
+    "src/esbuild.ts#callerValues": "7b45f5e56244",
+    "src/esbuild.ts#getRealPath": "c02d42dd1d25",
+    "src/esbuild.ts#qmlModernJs": "6566161bd906",
+    "src/esbuild.ts#writeFiles": "18bffc6af4cf",
     "src/runtime/encoding.ts#loadBase64": "a7ad9e23e36b",
     "src/runtime/globals.ts#Intl": "b2109df14ce9",
     "src/runtime/globals.ts#URL": "40aa211e9bea",
     "src/runtime/intl.ts#HostIntl": "361c5c3ff4ee",
     "src/runtime/url.ts#HostUrl": "f5885b62619b",
     "src/vite.ts#BRIDGE": "b269547e8a1a",
-    "src/vite.ts#qmlModernJs": "ade03dfdd04a"
+    "src/vite.ts#qmlModernJs": "b7c321e6a765"
    }
   },
   "Runtime": {
@@ -1286,14 +1294,20 @@
    }
   },
   "The-build#esbuild": {
-   "text": "5465b1dcc2f5",
+   "text": "58da3da72eb7",
    "code": {
     "src/convert.ts#RUNTIME": "8cd4595f7f89",
     "src/convert.ts#RUNTIME_BRIDGE": "ef81bc93193c",
+    "src/convert.ts#describeMissing": "de7c1689d149",
     "src/esbuild.ts#STDOUT": "01f76a963390",
-    "src/esbuild.ts#qmlModernJs": "d84694d00549",
+    "src/esbuild.ts#callerValues": "7b45f5e56244",
+    "src/esbuild.ts#getRealPath": "c02d42dd1d25",
+    "src/esbuild.ts#isSame": "3606d741a5e0",
+    "src/esbuild.ts#qmlModernJs": "6566161bd906",
+    "src/esbuild.ts#readOld": "abc12ccb0512",
+    "src/esbuild.ts#writeFiles": "18bffc6af4cf",
     "src/vite.ts#BRIDGE": "b269547e8a1a",
-    "src/vite.ts#qmlModernJs": "ade03dfdd04a"
+    "src/vite.ts#qmlModernJs": "b7c321e6a765"
    }
   },
   "The-build#from-an-older-version": {
@@ -1305,12 +1319,16 @@
    "code": {}
   },
   "The-build#from-version-020": {
-   "text": "c27a5939b046",
+   "text": "efbe91aa79f2",
    "code": {
     "src/convert.ts#RUNTIME": "8cd4595f7f89",
     "src/convert.ts#RUNTIME_BRIDGE": "ef81bc93193c",
+    "src/convert.ts#describeMissing": "de7c1689d149",
     "src/esbuild.ts#STDOUT": "01f76a963390",
-    "src/esbuild.ts#qmlModernJs": "d84694d00549",
+    "src/esbuild.ts#callerValues": "7b45f5e56244",
+    "src/esbuild.ts#getRealPath": "c02d42dd1d25",
+    "src/esbuild.ts#qmlModernJs": "6566161bd906",
+    "src/esbuild.ts#writeFiles": "18bffc6af4cf",
     "src/index.ts#convertForQml": "ffb818800e38",
     "src/runtime/index.ts#HostTimers": "3185e22b0d92",
     "src/runtime/index.ts#convertBytesToLetters": "5deda4df1d8e",
@@ -1319,7 +1337,7 @@
     "src/runtime/index.ts#installHostLanguage": "315790b531bf",
     "src/runtime/index.ts#installHostTimers": "a017ebeba65f",
     "src/vite.ts#BRIDGE": "b269547e8a1a",
-    "src/vite.ts#qmlModernJs": "ade03dfdd04a"
+    "src/vite.ts#qmlModernJs": "b7c321e6a765"
    }
   },
   "The-build#other-bundlers": {
@@ -1331,6 +1349,7 @@
     "src/convert.ts#RUNTIME_BRIDGE": "ef81bc93193c",
     "src/convert.ts#UNSAFE_CALL": "6d058a5fa7a4",
     "src/convert.ts#convertForQml": "066c1198650c",
+    "src/convert.ts#describeMissing": "de7c1689d149",
     "src/convert.ts#findRuntimeFile": "166df434ebf4",
     "src/convert.ts#packageFolder": "2697618d6168",
     "src/convert.ts#readCode": "ac4f26a315f9",
@@ -1344,14 +1363,18 @@
    }
   },
   "The-build#vite": {
-   "text": "b7040c9f0d4e",
+   "text": "69b2d11941ea",
    "code": {
     "src/convert.ts#RUNTIME": "8cd4595f7f89",
     "src/convert.ts#RUNTIME_BRIDGE": "ef81bc93193c",
+    "src/convert.ts#describeMissing": "de7c1689d149",
     "src/esbuild.ts#STDOUT": "01f76a963390",
-    "src/esbuild.ts#qmlModernJs": "d84694d00549",
+    "src/esbuild.ts#callerValues": "7b45f5e56244",
+    "src/esbuild.ts#getRealPath": "c02d42dd1d25",
+    "src/esbuild.ts#qmlModernJs": "6566161bd906",
+    "src/esbuild.ts#writeFiles": "18bffc6af4cf",
     "src/vite.ts#BRIDGE": "b269547e8a1a",
-    "src/vite.ts#qmlModernJs": "ade03dfdd04a"
+    "src/vite.ts#qmlModernJs": "b7c321e6a765"
    }
   },
   "The-build#what-stops-the-build": {

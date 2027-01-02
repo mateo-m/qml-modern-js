@@ -17,6 +17,10 @@ export const RUNTIME = "qml-modern-js/runtime";
 /** What a `require` of the runtime gets. An ES module has no `require`, and a bundler converts only the one of a module that it reads. */
 export const RUNTIME_BRIDGE = `export * from "${RUNTIME}";`;
 
+/** A warning and not an error, because many packages have such a call in a `try`, for a package that they can work without. */
+export const describeMissing = (name: string) =>
+  `The bundle does not have "${name}". A call of require("${name}") throws an error in the app.`;
+
 const packageFolder = join(import.meta.dirname, "..");
 
 const findRuntimeFile = (name: string) =>

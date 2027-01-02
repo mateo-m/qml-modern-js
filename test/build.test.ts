@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -300,6 +300,254 @@ test(
 
     await expect(build({ ...options, entryPoints: [good], plugins: [refuse, qmlModernJs()] })).rejects.toThrow("Refused");
     expect(existsSync(outdir)).toBe(false);
+  },
+  BUILD_LIMIT_MS,
+);
+
+const readText = (path: string) => readFileSync(path, "utf-8");
+
+test(
+  "esbuild puts the old files back when it cannot write one of them",
+  async () => {
+    const outdir = join(folder, "places");
+    const first = join(folder, "first.ts");
+    const second = join(folder, "second.ts");
+    const third = join(folder, "third.ts");
+    const options = { outdir, logLevel: "silent" } satisfies BuildOptions;
+
+    for (const path of [first, second, third]) await Bun.write(path, "export const one = 1;");
+    await Bun.write(join(outdir, "first.mjs"), "old");
+
+    const expectOld = () => {
+      expect(readText(join(outdir, "first.mjs"))).toBe("old");
+      expect(existsSync(join(outdir, "second.mjs"))).toBe(false);
+    };
+
+    // A folder in the place of a file.
+    mkdirSync(join(outdir, "third.mjs"));
+    await expect(build({ ...options, entryPoints: [first, second, third], plugins: [qmlModernJs()] })).rejects.toThrow("EISDIR");
+    expectOld();
+
+    // A file in the place of a folder.
+    await Bun.write(join(outdir, "part"), "a file");
+    await expect(
+      build({ ...options, entryPoints: { first, second, "part/third": third }, plugins: [qmlModernJs()] }),
+    ).rejects.toThrow();
+    expectOld();
+  },
+  BUILD_LIMIT_MS,
+);
+
+test(
+  "esbuild writes the files again after a build that stopped early with the same options",
+  async () => {
+    const place = join(folder, "again.mjs");
+    const options: BuildOptions = {
+      entryPoints: [entry],
+      outfile: place,
+      outdir: folder,
+      logLevel: "silent",
+      plugins: [qmlModernJs()],
+    };
+
+    await Bun.write(entry, "export const one = 1;");
+    await Bun.write(place, "old");
+    await expect(build(options)).rejects.toThrow("outfile");
+    delete options.outdir;
+
+    const { metafile } = await build(options);
+
+    expect(metafile).toBeUndefined();
+    expect(readText(place)).toContain("one");
+  },
+  BUILD_LIMIT_MS,
+);
+
+test(
+  "two contexts of esbuild with the same options both write",
+  async () => {
+    const options: BuildOptions = { entryPoints: [entry], outfile, plugins: [qmlModernJs()] };
+    const first = await context(options);
+    const second = await context(options);
+
+    try {
+      for (const [word, bundler] of Object.entries({ first, second })) {
+        await Bun.write(entry, `export const word = "${word}";`);
+        await bundler.rebuild();
+        expect(readText(outfile)).toContain(`"${word}"`);
+      }
+    } finally {
+      await first.dispose();
+      await second.dispose();
+    }
+  },
+  BUILD_LIMIT_MS,
+);
+
+test(
+  "esbuild does not write a file that another plugin adds to the result",
+  async () => {
+    const screen = join(folder, "Added.qml");
+    const added = { path: screen, contents: new Uint8Array(), hash: "", text: "" };
+    const add: Plugin = {
+      name: "add",
+      setup: ({ onEnd }) => onEnd(({ outputFiles }) => void outputFiles?.push(added)),
+    };
+
+    await Bun.write(screen, "Item {}");
+    await Bun.write(entry, "export const one = 1;");
+    await build({ entryPoints: [entry], outfile, plugins: [add, qmlModernJs()] });
+
+    expect(readText(screen)).toBe("Item {}");
+  },
+  BUILD_LIMIT_MS,
+);
+
+test(
+  "esbuild stops when another plugin removes the details of the build",
+  async () => {
+    const remove: Plugin = {
+      name: "remove",
+      setup: ({ onEnd }) => onEnd((result) => void Reflect.deleteProperty(result, "metafile")),
+    };
+
+    await expect(
+      build({ entryPoints: [entry], outfile, logLevel: "silent", plugins: [remove, qmlModernJs()] }),
+    ).rejects.toThrow("no `metafile`");
+  },
+  BUILD_LIMIT_MS,
+);
+
+test(
+  "esbuild converts an entry with a longer extension than the files that it copies",
+  async () => {
+    const core = join(folder, "app.core.js");
+    const script = join(folder, "script.js");
+    const given = join(folder, "given.js");
+    const code = "export const greet = (name) => `Hello ${name}!`;";
+    const give: Plugin = {
+      name: "give",
+      setup: ({ onLoad }) => onLoad({ filter: /given\.js$/ }, () => ({ contents: code, loader: "js" })),
+    };
+
+    for (const path of [core, script, given]) await Bun.write(path, code);
+
+    const { outputFiles } = await build({
+      entryPoints: [core, script, given],
+      outdir: join(folder, "loaders"),
+      loader: { ".js": "copy", ".core.js": "js" },
+      write: false,
+      plugins: [give, qmlModernJs()],
+    });
+    const getText = (name: string) => outputFiles.find(({ path }) => basename(path).startsWith(name))?.text;
+
+    expect(getText("app.core")).toContain(".concat(");
+    expect(getText("script")).toBe(code);
+    expect(getText("given")).toContain(".concat(");
+  },
+  BUILD_LIMIT_MS,
+);
+
+test(
+  "esbuild writes nothing over an input that has a second path",
+  async () => {
+    const real = join(folder, "real");
+    const link = join(folder, "link");
+
+    await Bun.write(join(real, "core.mjs"), "export const one = 1;");
+    symlinkSync(real, link, "junction");
+
+    for (const [from, to] of [[real, link], [link, real]] as const) {
+      const options = { entryPoints: [join(from, "core.mjs")], outfile: join(to, "core.mjs") };
+
+      await expect(build({ ...options, logLevel: "silent", plugins: [qmlModernJs()] })).rejects.toThrow("is also an input");
+    }
+
+    expect(readText(join(real, "core.mjs"))).toBe("export const one = 1;");
+  },
+  BUILD_LIMIT_MS,
+);
+
+test(
+  "both plugins warn about a package that the app does not have, and the app can work without it",
+  async () => {
+    await Bun.write(entry, `
+      declare const require: (name: string) => { size: number };
+      export const read = () => { try { return require("left-out").size; } catch { return 0; } };
+    `);
+
+    const external = ["left-out"];
+    const { warnings } = await build({
+      entryPoints: [entry],
+      outfile,
+      external,
+      logLevel: "silent",
+      plugins: [qmlModernJs()],
+    });
+
+    expect(warnings.map(({ text }) => text)).toEqual([expect.stringContaining('"left-out"')]);
+    expect((await load()).read()).toBe(0);
+
+    const seen: string[] = [];
+
+    await buildWithVite({
+      root: folder,
+      configFile: false,
+      logLevel: "silent",
+      plugins: [qmlModernJsForVite()],
+      build: {
+        lib: { entry, formats: ["es"], fileName: () => "core.mjs" },
+        outDir: dirname(outfile),
+        rolldownOptions: { external, onwarn: ({ message }) => void seen.push(message) },
+      },
+    });
+
+    expect(seen.join()).toContain('"left-out"');
+    expect((await load()).read()).toBe(0);
+  },
+  BUILD_LIMIT_MS,
+);
+
+test(
+  "Vite gives one file without a source map for each output, and converts what other plugins add",
+  async () => {
+    const outDir = join(folder, "outputs");
+
+    await Bun.write(join(folder, "later.ts"), "export const answer = 21;");
+    await Bun.write(entry, 'export const read = async () => (await import("./later.ts")).answer;');
+    await Bun.write(join(outDir, "core.mjs"), "mine");
+    await buildWithVite({
+      root: folder,
+      configFile: false,
+      logLevel: "silent",
+      plugins: [
+        {
+          name: "add",
+          enforce: "post",
+          generateBundle: {
+            order: "post",
+            handler(_, bundle) {
+              for (const file of Object.values(bundle)) {
+                if (file.type === "chunk") file.code += "\nexport const greet = (name) => `Hello ${name}!`;";
+              }
+            },
+          },
+        },
+        qmlModernJsForVite(),
+      ],
+      build: {
+        lib: { entry, formats: ["es"], fileName: () => "core.mjs" },
+        outDir,
+        rolldownOptions: {
+          output: ["one.mjs", "two.mjs"].map((entryFileNames) => ({ format: "es", entryFileNames, sourcemap: true })),
+        },
+      },
+    });
+
+    expect(readdirSync(outDir).toSorted()).toEqual(["core.mjs", "one.mjs", "two.mjs"]);
+    expect(readText(join(outDir, "core.mjs"))).toBe("mine");
+
+    for (const name of ["one.mjs", "two.mjs"]) expect(readText(join(outDir, name))).toContain(".concat(");
   },
   BUILD_LIMIT_MS,
 );
