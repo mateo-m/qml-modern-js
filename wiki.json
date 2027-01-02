@@ -46,6 +46,8 @@
       "buildForQml",
       "BundleStep",
       "createLazy",
+      "convertBytesToLetters",
+      "decodeUtf8Letters",
       "QmlBuild",
       "readFilePart",
       "readFileSize",
