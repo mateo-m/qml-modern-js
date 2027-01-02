@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, symlinkSync } from "node:fs";
 import { basename, join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { build, transform } from "esbuild";
 import type { BuildOptions, Plugin } from "esbuild";
@@ -361,18 +362,27 @@ test(
   BUILD_LIMIT_MS,
 );
 
-test.each(["#!/usr/bin/env node", "// Mine", "var mine = 1"])(
-  "esbuild keeps your banner: %s",
-  async (js) => {
-    const banner = { js };
+test.each([
+  { banner: "#!/usr/bin/env node", footer: "// Mine" },
+  { banner: "var globalThis = globalThis || this;", footer: "" },
+  { banner: "if (typeof WorkerScript !== 'undefined')", footer: "" },
+  { banner: "", footer: "var globalThis = 1" },
+])(
+  "esbuild keeps what your banner and footer do: %p",
+  async ({ banner, footer }) => {
+    const marked = join(folder, "marked.mjs");
+    const options = { banner: { js: banner }, footer: { js: footer } };
 
-    await Bun.write(entry, "export const greet = (name) => `Hello ${name}!`;");
+    await Bun.write(entry, "WorkerScript.onMessage = (e) => WorkerScript.sendMessage(`Hello ${e}!`);");
+    await build({ entryPoints: [entry], outfile: marked, ...options, plugins: [qmlModernJs()] });
 
-    const { outputFiles } = await build({ entryPoints: [entry], write: false, banner, footer: { js: "var footer = 2; export { footer as mine };" }, plugins: [qmlModernJs()] });
+    const code = readText(marked);
 
-    expect(outputFiles?.[0]?.text).toContain("as mine");
-    expect(outputFiles?.[0]?.text).not.toContain("qmlModernJsCode");
-    expect(banner).toEqual({ js });
+    expect(code).toContain(".concat(");
+    expect(code).not.toContain("qmlModernJsCode");
+    expect(options).toEqual({ banner: { js: banner }, footer: { js: footer } });
+    // Without the condition of the banner, this throws for the missing `WorkerScript`.
+    if (banner.startsWith("if")) await import(pathToFileURL(marked).href);
   },
   BUILD_LIMIT_MS,
 );
@@ -391,7 +401,7 @@ test(
   BUILD_LIMIT_MS,
 );
 
-test.each([{ sourcemap: "inline" }, { banner: { js: "// Mine" } }] satisfies BuildOptions[])(
+test.each([{ sourcemap: "inline" }, { footer: { js: "// Mine" } }] satisfies BuildOptions[])(
   "esbuild stops when a later plugin sets %p",
   async (option) => {
     const stopped = join(folder, "stopped.mjs");

@@ -4,7 +4,7 @@ import { dirname, resolve } from "node:path";
 
 import type { BuildResult, Metafile, OutputFile, Plugin } from "esbuild";
 
-import { CODE_NAME, RUNTIME, RUNTIME_BRIDGE, convertForQml, describeMissing } from "./convert.ts";
+import { CODE_MARK, RUNTIME, RUNTIME_BRIDGE, convertForQml, describeMissing } from "./convert.ts";
 
 const STDOUT = "<stdout>";
 const NAMESPACE = "qml-modern-js";
@@ -26,10 +26,10 @@ const listPaths = (name: string) => {
   return [name, ...ends.map((end) => name.slice(0, end))];
 };
 
-// esbuild puts a banner in each file of code, and in no file that it only copies. Nothing else in the result tells these two apart for sure. Another plugin can change the code first, so the mark is a call: it does nothing, but a minifier cannot know that, and keeps it.
-const MARK_CALL = `;globalThis.${CODE_NAME}?.();`;
+// esbuild puts a footer in each file of code, and in no file that it only copies. Nothing else in the result tells these two apart for sure. Another plugin can change the code first, so the mark is a call: a minifier cannot know what it does, and keeps it.
+const MARK_CALL = `;${CODE_MARK}?.();`;
 
-const hasMark = ({ contents }: OutputFile) => Buffer.from(contents.buffer, contents.byteOffset, contents.byteLength).includes(CODE_NAME);
+const hasMark = ({ contents }: OutputFile) => Buffer.from(contents.buffer, contents.byteOffset, contents.byteLength).includes(CODE_MARK);
 
 /** esbuild copies a file as it is. Its file of legal comments has no input. */
 const isCopy = ({ exports, inputs }: Metafile["outputs"][string], details: Metafile) => {
@@ -75,12 +75,12 @@ export function qmlModernJs(): Plugin {
       // Without this, esbuild writes the path of each CommonJS file into the bundle.
       options.minifyIdentifiers = true;
       options.sourcemap = false;
-      options.banner = { ...options.banner, js: `${options.banner?.js ?? ""}\n${MARK_CALL}` };
+      options.footer = { ...options.footer, js: `${options.footer?.js ?? ""}\n${MARK_CALL}` };
       options.metafile = true;
       options.write = false;
 
       onStart(() => {
-        if (options.sourcemap || !options.banner?.js?.includes(MARK_CALL)) throw new Error("Another plugin changed `sourcemap` or `banner`. Put this plugin after it.");
+        if (options.sourcemap || !options.footer?.js?.includes(MARK_CALL)) throw new Error("Another plugin changed `sourcemap` or `footer`. Put this plugin after it.");
       });
       onResolve({ filter: new RegExp(`^${RUNTIME}$`) }, ({ kind }) =>
         kind === "require-call" ? { path: RUNTIME, namespace: NAMESPACE } : { path: RUNTIME, external: true },
