@@ -44,7 +44,9 @@
     ],
     "qml-modern-js 0.2.0": [
       "buildForQml",
+      "BundleStep",
       "createLazy",
+      "QmlBuild",
       "readFilePart",
       "readFileSize",
       "sendRequest"

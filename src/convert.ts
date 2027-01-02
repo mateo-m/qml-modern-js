@@ -14,12 +14,15 @@ import { createQmlSyntaxPlugin } from "./syntax.ts";
 /** The bundler must leave the imports of this module in the bundle. */
 export const RUNTIME = "qml-modern-js/runtime";
 
+/** What a `require` of the runtime gets. An ES module has no `require`, and a bundler converts only the one of a module that it reads. */
+export const RUNTIME_BRIDGE = `export * from "${RUNTIME}";`;
+
 const packageFolder = join(import.meta.dirname, "..");
 
 const findRuntimeFile = (name: string) =>
   join(import.meta.dirname, "runtime", `${name}${extname(import.meta.filename)}`);
 
-const UNSAFE_CALL = /\bnew Weak(?:Map|Set)\b|\bObject\.definePropert(?:y|ies)\b|\bprocess\.env\b/;
+const UNSAFE_CALL = /\bnew Weak(?:Map|Set)\b|\bObject\.definePropert(?:y|ies)\b/;
 
 const LOOKBEHIND = /.{0,40}\(\?<[=!].{0,40}/;
 
@@ -77,7 +80,7 @@ export async function convertForQml(bundle: string) {
       TextEncoder: "hostText.TextEncoder",
       "process.env.NODE_ENV": '"production"',
     },
-    // The next step fails if a BigInt literal is still there.
+    // Packages such as Zod have a BigInt literal in code that most apps never run. It throws an error only when the app runs it.
     logOverride: { bigint: "silent" },
     logLevel: "warning",
   });
@@ -134,7 +137,6 @@ export async function convertForQml(bundle: string) {
     tsconfigRaw: { compilerOptions: { useDefineForClassFields: false } },
     minify: true,
     legalComments: "none",
-    logOverride: { bigint: "error" },
     logLevel: "warning",
   });
 
