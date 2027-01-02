@@ -68,15 +68,22 @@ test.each(names)(
   "with %s, the text classes do not use the ones that an app puts on globalThis",
   async (name) => {
     await buildWith(name, `
-      class Other {}
+      for (const name of ["TextDecoder", "TextEncoder"]) {
+        Object.defineProperty(globalThis, name, {
+          get() {
+            throw new Error("read " + name);
+          },
+        });
+      }
 
-      Object.assign(globalThis, { TextDecoder: Other, TextEncoder: Other });
-      export const copy = (text: string) => new TextDecoder().decode(new TextEncoder().encode(text));
+      export const copy = (text: string, label: string) => new TextDecoder(label).decode(new TextEncoder().encode(text));
     `);
 
     const { copy } = await load();
 
-    expect(copy("aé€😀")).toBe("aé€😀");
+    expect(copy("aé€😀", "utf-8")).toBe("aé€😀");
+    expect(copy("a", "windows-1252")).toBe("a");
+    expect(copy("ab", "utf-16le")).toBe("扡");
   },
   BUILD_LIMIT_MS,
 );

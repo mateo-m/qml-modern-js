@@ -31,11 +31,11 @@ const UNSAFE_CALL = /\bnew Weak(?:Map|Set)\b|\bObject\.definePropert(?:y|ies)\b/
 
 const LOOKBEHIND = /.{0,40}\(\?<[=!].{0,40}/;
 
-// This file of `@exodus/bytes` looks for the text classes of the engine on `globalThis`, and then uses them by their short names. The build gives these names to the classes of the package itself, which would then call themselves. So the file sees an empty object, whatever the engine or the app has there.
+// The files of `@exodus/bytes` look on `globalThis` for what the engine has, such as its text classes, and use it when it is there. A text class that the app puts there uses this package, which would then call itself or read a class that is not ready. So these files see an empty object and always use their own code.
 const textPlugin: Plugin = {
   name: "text-without-the-engine",
   setup: ({ onLoad }) =>
-    onLoad({ filter: /[/\\]@exodus[/\\]bytes[/\\]fallback[/\\]platform\.native\.js$/ }, async ({ path }) => ({
+    onLoad({ filter: /[/\\]@exodus[/\\]bytes[/\\].*\.js$/ }, async ({ path }) => ({
       contents: `const globalThis = {};\n${await readFile(path, "utf8")}`,
     })),
 };
