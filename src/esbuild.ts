@@ -29,10 +29,6 @@ const listPaths = (name: string) => {
 // An empty module that esbuild adds to each file of code, and not to CSS or to a file that it only copies.
 const MARK = `${NAMESPACE}:code`;
 
-/** The list of imports says it. Another plugin can already have changed the contents and the size of the output. */
-const isCode = ({ entryPoint = "", exports = [] }: Metafile["outputs"][string], sources: Metafile["inputs"]) =>
-  exports.length > 0 || sources[entryPoint]?.imports.some(({ path }) => path === MARK) === true;
-
 /** The plugin for esbuild. Put it after your other plugins. */
 export function qmlModernJs(): Plugin {
   return {
@@ -42,7 +38,7 @@ export function qmlModernJs(): Plugin {
         throw new Error("The plugin already changed these options for another build. Make new options for each build, for example in a function.");
       }
 
-      const { absWorkingDir = process.cwd(), allowOverwrite, logLevel = "warning", metafile, write } = options;
+      const { absWorkingDir = process.cwd(), allowOverwrite, inject: ownInject = [], logLevel = "warning", metafile, write } = options;
 
       Object.assign(options, { [USED]: true });
 
@@ -59,7 +55,7 @@ export function qmlModernJs(): Plugin {
         "process.env.NODE_ENV": '"production"',
         ...options.define,
       };
-      options.inject = [...(options.inject ?? []), MARK];
+      options.inject = [...ownInject, MARK];
       options.bundle = true;
       options.format = "esm";
       options.splitting = false;
@@ -76,15 +72,31 @@ export function qmlModernJs(): Plugin {
       onStart(() => {
         hasMark = false;
       });
-      onResolve({ filter: new RegExp(`^${MARK}$`) }, () => {
-        hasMark = true;
-
-        return { path: MARK, namespace: NAMESPACE };
-      });
+      onResolve({ filter: new RegExp(`^${MARK}$`) }, () => ({ path: MARK, namespace: NAMESPACE }));
       onResolve({ filter: new RegExp(`^${RUNTIME}$`) }, ({ kind }) =>
         kind === "require-call" ? { path: RUNTIME, namespace: NAMESPACE } : { path: RUNTIME, external: true },
       );
-      onLoad({ filter: /./, namespace: NAMESPACE }, ({ path }) => ({ contents: path === MARK ? "" : RUNTIME_BRIDGE }));
+      onLoad({ filter: /./, namespace: NAMESPACE }, ({ path }) => {
+        if (path !== MARK) return { contents: RUNTIME_BRIDGE };
+
+        hasMark = true;
+
+        return { contents: "" };
+      });
+
+      const readIdentity = (name: string) => getIdentity(resolve(absWorkingDir, name));
+
+      /** The list of imports says it. Another plugin can already have changed the contents and the size of the output. */
+      const isCode = async ({ entryPoint, exports }: Metafile["outputs"][string], sources: Metafile["inputs"]) => {
+        if (entryPoint === undefined || exports === undefined) return false;
+        if (exports.length > 0 || sources[entryPoint]?.imports.some(({ path }) => path === MARK)) return true;
+
+        // esbuild adds no module to a file that it adds itself.
+        const identity = await readIdentity(entryPoint);
+        const added = await Promise.all(ownInject.map(readIdentity));
+
+        return identity !== undefined && added.includes(identity);
+      };
 
       const convertFile = async (file: OutputFile, details: { bytes: number }) => {
         file.contents = new TextEncoder().encode(await convertForQml(file.text));
@@ -96,7 +108,7 @@ export function qmlModernJs(): Plugin {
         if (files.some(({ path }) => path === STDOUT)) throw new Error("Give esbuild an `outfile` or an `outdir`.");
 
         // esbuild makes this check only when it writes the files itself.
-        const sources = allowOverwrite ? [] : await Promise.all(inputs.flatMap(listPaths).map((name) => getIdentity(resolve(absWorkingDir, name))));
+        const sources = allowOverwrite ? [] : await Promise.all(inputs.flatMap(listPaths).map(readIdentity));
 
         for (const { path } of files) {
           const identity = await getIdentity(path);
@@ -134,7 +146,7 @@ export function qmlModernJs(): Plugin {
 
           files.push(file);
 
-          if (!isCode(found[1], details.inputs)) continue;
+          if (!(await isCode(found[1], details.inputs))) continue;
 
           await convertFile(file, found[1]);
 

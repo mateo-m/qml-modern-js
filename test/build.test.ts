@@ -563,6 +563,39 @@ test(
   BUILD_LIMIT_MS,
 );
 
+test(
+  "esbuild converts a script that is also in your list of files to inject",
+  async () => {
+    const source = join(folder, "both");
+    const outdir = join(folder, "both-out");
+
+    await Bun.write(join(source, "last.js"), "WorkerScript.onMessage = (e) => WorkerScript.sendMessage(`Hello ${e}!`);");
+    await Bun.write(join(source, "double.js"), "const send = WorkerScript.onMessage; WorkerScript.onMessage = (e) => send(`${e} ${e}`);");
+    await Bun.write(join(source, "note.txt"), "`${1}`");
+    await build({
+      absWorkingDir: source,
+      entryPoints: ["./*"],
+      inject: ["./last.js", "zod"],
+      outdir,
+      loader: { ".txt": "copy" },
+      nodePaths: [join(import.meta.dir, "..", "node_modules")],
+      plugins: [qmlModernJs()],
+    });
+
+    expect(readText(join(outdir, "last.mjs"))).toContain(".concat(");
+    expect(readText(join(outdir, "double.mjs"))).toContain(".concat(");
+    expect(readText(join(outdir, "note.txt"))).toBe("`${1}`");
+  },
+  BUILD_LIMIT_MS,
+);
+
+const loadMark: Plugin = {
+  name: "load",
+  setup({ onLoad }) {
+    onLoad({ filter: /./, namespace: "qml-modern-js" }, () => ({ contents: "globalThis.mine = 1;" }));
+  },
+};
+
 const answerForMark: Plugin = {
   name: "answer",
   setup({ onLoad, onResolve }) {
@@ -580,6 +613,7 @@ const removeMark: Plugin = {
 
 test.each([
   ["answers for", () => [answerForMark, qmlModernJs()]],
+  ["loads", () => [loadMark, qmlModernJs()]],
   ["removes", () => [qmlModernJs(), removeMark]],
 ] as const)(
   "esbuild stops when another plugin %s the module that marks code",
@@ -948,6 +982,17 @@ test.each(["/*! This library uses Object.defineProperty */", "/*! @license (?<=a
   "the comment %s is not code",
   async (comment) => {
     expect(await convertForQml(`${comment}\nexport const one = 1;`)).toContain(comment.slice(3).replace("*/", "").trim());
+  },
+  BUILD_LIMIT_MS,
+);
+
+test(
+  "a very long license is not code",
+  async () => {
+    const license = `/*! new WeakMap ${"Copyright ACME. ".repeat(34_000)}*/`;
+
+    expect(await convertForQml(`${license}\nexport const one = 1;`)).toContain(license);
+    await expect(convertForQml(`${license}\nexport const find = (text) => /(?<!a)b/.test(text);`)).rejects.toThrow("lookbehind");
   },
   BUILD_LIMIT_MS,
 );

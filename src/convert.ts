@@ -38,6 +38,26 @@ function readCode(result: BuildResult) {
   return output.text;
 }
 
+/** The notices are in the order of the code. One can contain the text of another one. */
+const dropNotices = (code: string, notices: string[]) => {
+  const parts: string[] = [];
+  let start = 0;
+
+  for (const text of notices) {
+    const [comment] = [`/*${text}*/`, `//${text}\n`]
+      .map((written) => ({ at: code.indexOf(written, start), size: written.length }))
+      .filter(({ at }) => at !== -1)
+      .toSorted((one, other) => one.at - other.at);
+
+    if (comment === undefined) continue;
+
+    parts.push(code.slice(start, comment.at));
+    start = comment.at + comment.size;
+  }
+
+  return [...parts, code.slice(start)].join("\n");
+};
+
 /** Convert a bundle, which is one ES module with the full app, to code that the engine of QML can run. */
 export async function convertForQml(bundle: string) {
   const complete = await build({
@@ -164,8 +184,7 @@ export async function convertForQml(bundle: string) {
   if (code === undefined || code === null) throw new Error("Babel gave no bundle.");
 
   // The license of a package can have a name that is not safe in code.
-  const comments = notices.map((text) => text.replaceAll(/[$()*+./?[\\\]^{|}-]/g, "\\$&")).map((text) => `/\\*${text}\\*/|//${text}\\n`);
-  const ownCode = comments.length > 0 ? `${code}\n`.replaceAll(new RegExp(comments.join("|"), "g"), "\n") : code;
+  const ownCode = dropNotices(`${code}\n`, notices);
   const unsafeCall = UNSAFE_CALL.exec(ownCode);
 
   if (unsafeCall !== null) {
