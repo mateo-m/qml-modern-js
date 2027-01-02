@@ -42,7 +42,8 @@ function readCode(result: BuildResult) {
 export async function convertForQml(bundle: string) {
   const complete = await build({
     // With no folder here, an import that the bundler left in the code is an error, and not a file of this package.
-    stdin: { contents: bundle, loader: "js" },
+    // Qt 5.15 cannot read the `#!` line of a script.
+    stdin: { contents: bundle.replace(/^#!.*/, ""), loader: "js" },
     inject: ["builtins", "globals"].map(findRuntimeFile),
     write: false,
     bundle: true,
@@ -71,7 +72,8 @@ export async function convertForQml(bundle: string) {
       "class-static-field": true,
       "object-rest-spread": true,
     },
-    legalComments: "none",
+    // The bundler already put these where its own option says.
+    legalComments: "inline",
     // The app and the injected files must share one copy of the runtime, or the timers of the app never reach `setTimeout`.
     alias: { [RUNTIME]: findRuntimeFile("index") },
     define: {
@@ -140,7 +142,7 @@ export async function convertForQml(bundle: string) {
     loader: { ".js": "ts" },
     tsconfigRaw: { compilerOptions: { useDefineForClassFields: false } },
     minify: true,
-    legalComments: "none",
+    legalComments: "inline",
     logLevel: "warning",
   });
 

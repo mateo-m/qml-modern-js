@@ -23,11 +23,15 @@ const converter: Rolldown.Plugin = {
   },
 };
 
-const hasRuntime = (external: Rolldown.ExternalOption | undefined) => {
-  if (typeof external === "function") return external(RUNTIME, undefined, false) === true;
+/** For a name in `external`, Vite does not ask `resolveId`, and a `require` of the runtime then fails in the app. */
+const keepRuntime =
+  (external: Rolldown.ExternalOption): Rolldown.ExternalOptionFunction =>
+  (id, ...rest) => {
+    if (id === RUNTIME) return false;
+    if (typeof external === "function") return external(id, ...rest);
 
-  return [external ?? []].flat().some((item) => (typeof item === "string" ? item === RUNTIME : item.test(RUNTIME)));
-};
+    return [external].flat().some((item) => (typeof item === "string" ? item === id : id.search(item) !== -1));
+  };
 
 /** The plugin for Vite. It changes only `vite build`. Put it after your other plugins. */
 export function qmlModernJs(): Plugin {
@@ -51,19 +55,22 @@ export function qmlModernJs(): Plugin {
         copyPublicDir: build?.copyPublicDir ?? false,
       },
     }),
-    options({ external }) {
-      // For a name in `external`, Vite does not ask `resolveId`, and a `require` of the runtime then fails in the app.
-      if (hasRuntime(external)) this.error(`Take "${RUNTIME}" out of \`external\`. The plugin adds it to the core.`);
+    options: {
+      order: "post",
+      handler: ({ external, ...options }) => (external ? { ...options, external: keepRuntime(external) } : null),
     },
     // Vite adds an object from `config` to a list of outputs as one more output, so each output gets these values here. The
     // plugins of an output run after those of the build, so the conversion is the last one of them.
-    outputOptions(options) {
-      // Without `formats`, a library of Vite also gets a UMD file, and QML cannot import that.
-      if (!["es", "esm", "module"].includes(options.format ?? "es")) {
-        this.error(`QML cannot read the format "${options.format}". Set \`formats: ["es"]\` in \`build.lib\`.`);
-      }
+    outputOptions: {
+      order: "post",
+      handler(options) {
+        // Without `formats`, a library of Vite also gets a UMD file, and QML cannot import that.
+        if (!["es", "esm", "module"].includes(options.format ?? "es")) {
+          this.error(`QML cannot read the format "${options.format}". Set \`formats: ["es"]\` in \`build.lib\`.`);
+        }
 
-      return { ...options, codeSplitting: false, sourcemap: false, plugins: [options.plugins, converter] };
+        return { ...options, codeSplitting: false, sourcemap: false, plugins: [options.plugins, converter] };
+      },
     },
     resolveId: {
       order: "pre",

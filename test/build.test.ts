@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { build, context } from "esbuild";
 import type { BuildOptions, Plugin } from "esbuild";
 import { build as buildWithVite } from "vite";
+import type { Rolldown } from "vite";
 
 import { qmlModernJs } from "../src/esbuild.ts";
 import { convertForQml } from "../src/index.ts";
@@ -475,6 +476,75 @@ test(
   BUILD_LIMIT_MS,
 );
 
+test.each(["?raw", "#part", "?v=1#part"])(
+  "esbuild writes nothing over an input that an import names with %s",
+  async (suffix) => {
+    const source = join(folder, "suffix.mjs");
+
+    await Bun.write(source, "export const one = 1;");
+    await Bun.write(entry, `export * from "./suffix.mjs${suffix}";`);
+    await expect(
+      build({ entryPoints: [entry], outfile: source, logLevel: "silent", plugins: [qmlModernJs()] }),
+    ).rejects.toThrow("is also an input");
+    expect(readText(source)).toBe("export const one = 1;");
+  },
+  BUILD_LIMIT_MS,
+);
+
+test(
+  "esbuild converts code that another plugin changed after the build",
+  async () => {
+    const shorten: Plugin = {
+      name: "shorten",
+      setup: ({ esbuild, onEnd }) =>
+        onEnd(async ({ outputFiles = [] }) => {
+          for (const file of outputFiles) {
+            const { code } = await esbuild.transform(file.text, { minify: true });
+
+            Object.defineProperty(file, "text", { value: code });
+          }
+        }),
+    };
+
+    await Bun.write(entry, "export const greet = (name: string) => `Hello ${name}!`;");
+    await build({ entryPoints: [entry], outfile, plugins: [shorten, qmlModernJs()] });
+
+    expect(readText(outfile)).toContain(".concat(");
+  },
+  BUILD_LIMIT_MS,
+);
+
+test.each([
+  ["inline", "/*! Notice of Zyxwv */"],
+  ["eof", "Notice of Zyxwv"],
+  ["linked", "core.mjs.LEGAL.txt"],
+  ["none", undefined],
+] as const)(
+  "esbuild with the legal comments %p keeps them where they are",
+  async (legalComments, text) => {
+    await Bun.write(join(folder, "licensed.js"), "/*! Notice of Zyxwv */\nexport const one = 1;");
+    await Bun.write(entry, 'export { one } from "./licensed.js";');
+    await build({ entryPoints: [entry], outfile, legalComments, plugins: [qmlModernJs()] });
+
+    const code = readText(outfile);
+
+    if (text) expect(code).toContain(text);
+    else expect(code).not.toContain("Zyxwv");
+    expect((await load()).one).toBe(1);
+  },
+  BUILD_LIMIT_MS,
+);
+
+test.each(names)(
+  "with %s, the first line of a script stays out",
+  async (name) => {
+    const code = await buildWith(name, "#!/usr/bin/env node\nexport const one = 1;");
+
+    expect(code).not.toContain("#!");
+  },
+  BUILD_LIMIT_MS,
+);
+
 test.each([
   [undefined, 1],
   ["error", 0],
@@ -586,25 +656,29 @@ test(
 
 test.each([
   ["a name", "qml-modern-js/runtime"],
-  ["a list", [/^qml-modern-js/]],
+  ["a list", ["left-out", /^qml-modern-js/]],
   ["a function", (id: string) => id.startsWith("qml-modern-js")],
+  ["a function that reads the importer", (id: string, importer: string | undefined) => importer !== undefined && id.startsWith("qml-modern-js")],
 ])(
-  "Vite stops when `external` has the runtime in %s",
+  "Vite puts the runtime in the core when `external` has it in %s",
   async (_, external) => {
-    await Bun.write(entry, "export const one = 1;");
-    await expect(
-      buildWithVite({
-        root: folder,
-        configFile: false,
-        logLevel: "silent",
-        plugins: [qmlModernJsForVite()],
-        build: {
-          lib: { entry, formats: ["es"], fileName: () => "core.mjs" },
-          outDir: dirname(outfile),
-          rolldownOptions: { external },
-        },
-      }),
-    ).rejects.toThrow("out of `external`");
+    await Bun.write(join(folder, "timers.cjs"), 'exports.install = (start) => require("qml-modern-js/runtime").installHostTimers({ start, stop() {} });');
+    await Bun.write(entry, `
+      import { install } from "./timers.cjs";
+      export const run = () => { const steps = []; install((handle) => steps.push(handle)); setTimeout(() => {}, 5); return steps; };
+    `);
+    await buildWithVite({
+      root: folder,
+      configFile: false,
+      logLevel: "silent",
+      plugins: [
+        { name: "late", enforce: "post", options: { order: "post", handler: (options) => ({ ...options, external }) } },
+        qmlModernJsForVite(),
+      ],
+      build: { lib: { entry, formats: ["es"], fileName: () => "core.mjs" }, outDir: dirname(outfile) },
+    });
+
+    expect((await load()).run()).toEqual([1]);
   },
   BUILD_LIMIT_MS,
 );
@@ -656,6 +730,42 @@ test(
           },
         },
       },
+    });
+
+    expect(readText(outfile)).toContain(".concat(");
+  },
+  BUILD_LIMIT_MS,
+);
+
+test(
+  "Vite converts what a plugin adds that another plugin gave to the output",
+  async () => {
+    const add: Rolldown.Plugin = {
+      name: "add",
+      generateBundle: {
+        order: "post",
+        handler(_, bundle) {
+          for (const file of Object.values(bundle)) {
+            if (file.type === "chunk") file.code += "\nexport const greet = (name) => `Hello ${name}!`;";
+          }
+        },
+      },
+    };
+
+    await Bun.write(entry, "export const one = 1;");
+    await buildWithVite({
+      root: folder,
+      configFile: false,
+      logLevel: "silent",
+      plugins: [
+        {
+          name: "give",
+          enforce: "post",
+          outputOptions: { order: "post", handler: (options) => ({ ...options, plugins: [options.plugins, add] }) },
+        },
+        qmlModernJsForVite(),
+      ],
+      build: { lib: { entry, formats: ["es"], fileName: () => "core.mjs" }, outDir: dirname(outfile) },
     });
 
     expect(readText(outfile)).toContain(".concat(");
