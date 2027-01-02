@@ -79,8 +79,6 @@ const changeOutputs = (change: (code: string) => Promise<string>): Plugin => ({
       const details = Object.values(metafile?.outputs ?? {});
 
       for (const [index, file] of outputFiles.entries()) {
-        if (file.path.endsWith(".map")) continue;
-
         file.contents = new TextEncoder().encode(await change(file.text));
         Object.assign(details[index] ?? {}, { bytes: file.contents.length });
       }
@@ -111,6 +109,7 @@ test(
       async (text: string) => (await transform(text, { minify: true })).code,
       // This removes each comment, and the script then has the length of its source.
       async (text: string) => (await transform(text, { target: "es2017" })).code,
+      async (text: string) => (await transform(text, { target: "es2017", minify: true })).code,
       async (text: string) => `// Mine\n${text}`,
     ];
 
@@ -125,8 +124,17 @@ test(
         loader: { ".worker.js": "copy" },
         plugins: [changeOutputs(change), qmlModernJs()],
       });
-      expect(readText(join(outdir, "same-length.mjs"))).toContain(".concat(");
+
+      const converted = readText(join(outdir, "same-length.mjs"));
+
+      expect(converted).toContain(".concat(");
+      expect(converted).not.toContain("qmlModernJsCode");
       expect(readText(join(outdir, "same-length.worker.js"))).toBe(await change(code));
+
+      const copies = join(folder, `copies-${index}`);
+
+      await build({ entryPoints: [worker], outdir: copies, loader: { ".worker.js": "copy" }, plugins: [changeOutputs(change), qmlModernJs()] });
+      expect(readText(join(copies, "same-length.worker.js"))).toBe(await change(code));
     }
   },
   BUILD_LIMIT_MS,
@@ -280,6 +288,28 @@ test(
 );
 
 test(
+  "esbuild accepts a damaged source map, and a copy with the name of a source map",
+  async () => {
+    const source = join(folder, "damaged");
+
+    await Bun.write(join(source, "core.js"), "export const greet = (name) => `Hello ${name}!`;\n//# sourceMappingURL=core.js.map");
+    for (const name of ["core.js.map", "core.mjs.map"]) await Bun.write(join(source, name), "no JSON");
+
+    await build({
+      absWorkingDir: source,
+      entryPoints: ["core.js", "core.mjs.map"],
+      outdir: "out",
+      loader: { ".map": "copy" },
+      plugins: [qmlModernJs()],
+    });
+
+    expect(readText(join(source, "out", "core.mjs"))).toContain(".concat(");
+    expect(readText(join(source, "out", "core.mjs.map"))).toBe("no JSON");
+  },
+  BUILD_LIMIT_MS,
+);
+
+test(
   "esbuild writes its files when the working folder is a link",
   async () => {
     const source = join(folder, "behind");
@@ -315,28 +345,34 @@ test(
   BUILD_LIMIT_MS,
 );
 
-test.each(["export const greet = (name) => `Hello ${name}!`;", "globalThis.greet = (name) => `Hello ${name}!`;", "WorkerScript.onMessage = (e) => WorkerScript.sendMessage(e.items.at(-1));\n"])(
-  "esbuild stops when an earlier plugin removes the source map of code from the report: %s",
-  async (code) => {
-    const removed = join(folder, "removed");
-    const hideMaps: Plugin = {
-      name: "hide-maps",
-      setup: ({ onEnd }) =>
-        onEnd((result) => {
-          result.outputFiles = result.outputFiles?.filter(({ path }) => !path.endsWith(".map"));
+test(
+  "esbuild stops when an earlier plugin replaces its code",
+  async () => {
+    const replaced = join(folder, "replaced");
+    const replace = changeOutputs(async () => "export const greet = () => `Hello`;");
 
-          for (const name of Object.keys(result.metafile?.outputs ?? {})) {
-            if (name.endsWith(".map")) delete result.metafile?.outputs[name];
-          }
-        }),
-    };
+    await Bun.write(entry, "export const greet = (name) => `Hello ${name}!`;");
 
-    await Bun.write(entry, code);
+    const building = build({ entryPoints: [entry], outdir: replaced, logLevel: "silent", plugins: [replace, qmlModernJs()] });
 
-    const building = build({ entryPoints: [entry], outdir: removed, logLevel: "silent", plugins: [hideMaps, qmlModernJs()] });
+    await expect(building).rejects.toThrow("Another plugin replaced the code of");
+    expect(existsSync(replaced)).toBe(false);
+  },
+  BUILD_LIMIT_MS,
+);
 
-    await expect(building).rejects.toThrow("The source map of");
-    expect(existsSync(removed)).toBe(false);
+test.each(["#!/usr/bin/env node", "// Mine", "var mine = 1"])(
+  "esbuild keeps your banner: %s",
+  async (js) => {
+    const banner = { js };
+
+    await Bun.write(entry, "export const greet = (name) => `Hello ${name}!`;");
+
+    const { outputFiles } = await build({ entryPoints: [entry], write: false, banner, footer: { js: "var footer = 2; export { footer as mine };" }, plugins: [qmlModernJs()] });
+
+    expect(outputFiles?.[0]?.text).toContain("as mine");
+    expect(outputFiles?.[0]?.text).not.toContain("qmlModernJsCode");
+    expect(banner).toEqual({ js });
   },
   BUILD_LIMIT_MS,
 );
@@ -355,15 +391,14 @@ test(
   BUILD_LIMIT_MS,
 );
 
-test.each([{ sourcemap: false }, { outfile: join(folder, "stopped.mjs") }] satisfies BuildOptions[])(
+test.each([{ sourcemap: "inline" }, { banner: { js: "// Mine" } }] satisfies BuildOptions[])(
   "esbuild stops when a later plugin sets %p",
   async (option) => {
     const stopped = join(folder, "stopped.mjs");
     const later: Plugin = { name: "later", setup: ({ initialOptions }) => void Object.assign(initialOptions, option) };
-    const place = "outfile" in option ? {} : { outfile: stopped };
 
     await Bun.write(entry, "export const greet = (name) => `Hello ${name}!`;");
-    await expect(build({ entryPoints: [entry], ...place, logLevel: "silent", plugins: [qmlModernJs(), later] })).rejects.toThrow("Put this plugin after it");
+    await expect(build({ entryPoints: [entry], outfile: stopped, logLevel: "silent", plugins: [qmlModernJs(), later] })).rejects.toThrow("Put this plugin after it");
     expect(existsSync(stopped)).toBe(false);
   },
   BUILD_LIMIT_MS,

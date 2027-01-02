@@ -4,7 +4,7 @@ import { dirname, resolve } from "node:path";
 
 import type { BuildResult, Metafile, OutputFile, Plugin } from "esbuild";
 
-import { RUNTIME, RUNTIME_BRIDGE, convertForQml, describeMissing } from "./convert.ts";
+import { CODE_NAME, RUNTIME, RUNTIME_BRIDGE, convertForQml, describeMissing } from "./convert.ts";
 
 const STDOUT = "<stdout>";
 const NAMESPACE = "qml-modern-js";
@@ -26,18 +26,19 @@ const listPaths = (name: string) => {
   return [name, ...ends.map((end) => name.slice(0, end))];
 };
 
-/** esbuild copies a file as it is, and adds nothing around it. Its file of legal comments has no input. With no map in the full result, another plugin can have removed them, so the size must also be the same. With a map, the size can be other: another plugin can change a copy. */
-const isCopy = ({ bytes, exports, inputs }: Metafile["outputs"][string], details: Metafile, hasMaps: boolean) => {
+// esbuild puts a banner in each file of code, and in no file that it only copies. Nothing else in the result tells these two apart for sure. Another plugin can change the code first, so the mark is a call: it does nothing, but a minifier cannot know that, and keeps it.
+const MARK_CALL = `;globalThis.${CODE_NAME}?.();`;
+
+const hasMark = ({ contents }: OutputFile) => Buffer.from(contents.buffer, contents.byteOffset, contents.byteLength).includes(CODE_NAME);
+
+/** esbuild copies a file as it is. Its file of legal comments has no input. */
+const isCopy = ({ exports, inputs }: Metafile["outputs"][string], details: Metafile) => {
   const parts = Object.entries(inputs);
 
   return (
     exports.length === 0 &&
     parts.length < 2 &&
-    parts.every(([name, { bytesInOutput }]) => {
-      const input = details.inputs[name];
-
-      return input?.format === undefined && input?.bytes === bytesInOutput && (hasMaps || bytes === bytesInOutput);
-    })
+    parts.every(([name, { bytesInOutput }]) => details.inputs[name]?.format === undefined && details.inputs[name]?.bytes === bytesInOutput)
   );
 };
 
@@ -73,17 +74,13 @@ export function qmlModernJs(): Plugin {
       options.target = "esnext";
       // Without this, esbuild writes the path of each CommonJS file into the bundle.
       options.minifyIdentifiers = true;
-      // esbuild makes a source map for code, and none for a file that it only copies. Nothing else tells these two apart for each entry.
-      // esbuild refuses the option when the output has no place.
-      const chooseSourceMap = () => (options.outfile || options.outdir ? "external" : false);
-
-      options.sourcemap = chooseSourceMap();
-      options.sourcesContent = false;
+      options.sourcemap = false;
+      options.banner = { ...options.banner, js: `${options.banner?.js ?? ""}\n${MARK_CALL}` };
       options.metafile = true;
       options.write = false;
 
       onStart(() => {
-        if (options.sourcemap !== chooseSourceMap()) throw new Error("Another plugin changed `sourcemap`, `outdir`, or `outfile`. Put this plugin after it.");
+        if (options.sourcemap || !options.banner?.js?.includes(MARK_CALL)) throw new Error("Another plugin changed `sourcemap` or `banner`. Put this plugin after it.");
       });
       onResolve({ filter: new RegExp(`^${RUNTIME}$`) }, ({ kind }) =>
         kind === "require-call" ? { path: RUNTIME, namespace: NAMESPACE } : { path: RUNTIME, external: true },
@@ -126,7 +123,6 @@ export function qmlModernJs(): Plugin {
         // esbuild follows a link to the folder, but without a link it keeps the capitals of the option.
         const workingFolder = await realpath(absWorkingDir);
         const outputs = Object.entries(details.outputs);
-        const maps = new Set(outputs.filter(([name, output]) => name.endsWith(".map") && Object.keys(output.inputs).length === 0).map(([name]) => name));
         // Another plugin can add a file to the result. esbuild does not write such a file.
         const files: OutputFile[] = [];
         const missing = new Set<string>();
@@ -137,20 +133,15 @@ export function qmlModernJs(): Plugin {
 
           if (!found) continue;
 
-          if (maps.has(found[0])) {
-            result.outputFiles = result.outputFiles?.filter((other) => other !== file);
-            continue;
-          }
-
           files.push(file);
 
-          // CSS also has a source map, but no `exports`.
+          // CSS has no `exports`.
           if (!found[1].exports) continue;
 
-          if (!isNameless && !maps.has(`${found[0]}.map`)) {
-            if (isCopy(found[1], details, maps.size > 0)) continue;
+          if (!hasMark(file)) {
+            if (isCopy(found[1], details)) continue;
 
-            throw new Error(`The source map of ${found[0]} is not in \`metafile\`. Another plugin removed it, or changed the size of a copied file in a build without code. This plugin needs the source map, and removes it later.`);
+            throw new Error(`Another plugin replaced the code of ${found[0]}. Put this plugin before it, or let it change the code that esbuild gives.`);
           }
 
           await convertFile(file, found[1]);
@@ -159,8 +150,6 @@ export function qmlModernJs(): Plugin {
             if (external && kind === "require-call") missing.add(path);
           }
         }
-
-        for (const name of maps) delete details.outputs[name];
 
         if (write !== false) await writeAll(files, Object.keys(details.inputs), workingFolder);
         if (!metafile) Object.assign(result, { metafile: undefined });
