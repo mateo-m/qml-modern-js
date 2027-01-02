@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { mkdir, stat, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { mkdir, realpath, stat, writeFile } from "node:fs/promises";
+import { dirname, extname, resolve } from "node:path";
 
-import type { BuildResult, Metafile, OutputFile, Plugin } from "esbuild";
+import type { BuildOptions, BuildResult, Metafile, OutputFile, Plugin } from "esbuild";
 
 import { RUNTIME, RUNTIME_BRIDGE, convertForQml, describeMissing } from "./convert.ts";
 
@@ -29,11 +29,17 @@ const listPaths = (name: string) => {
 // An empty module that esbuild adds to each file of code, and not to CSS or to a file that it only copies.
 const MARK = `${NAMESPACE}:code`;
 
+const canBeCode = (name: string, loaders: BuildOptions["loader"] = {}) => {
+  const ending = extname(name);
+
+  return ending in loaders ? /^[jt]sx?$/.test(loaders[ending] ?? "") : /^(\.[cm]?[jt]sx?)?$/.test(ending);
+};
+
 /** The plugin for esbuild. Put it after your other plugins. */
 export function qmlModernJs(): Plugin {
   return {
     name: "qml-modern-js",
-    setup({ esbuild, initialOptions: options, onEnd, onLoad, onResolve, onStart, resolve: resolveImport }) {
+    setup({ esbuild, initialOptions: options, onEnd, onLoad, onResolve, onStart }) {
       if (USED in options) {
         throw new Error("The plugin already changed these options for another build. Make new options for each build, for example in a function.");
       }
@@ -68,25 +74,9 @@ export function qmlModernJs(): Plugin {
       options.write = false;
 
       let hasMark = false;
-      let added: string[] = [];
 
-      /** The name that the metafile has for a file of `inject`. */
-      const findAdded = async (name: string) => {
-        // esbuild also accepts the name of a file without `./`, but only if no package has this name.
-        for (const path of [name, `./${name}`]) {
-          const found = await resolveImport(path, { kind: "entry-point", resolveDir: resolve(absWorkingDir) });
-
-          if (found.errors.length === 0) return found.namespace === "file" ? found.path + found.suffix : `${found.namespace}:${found.path}${found.suffix}`;
-        }
-
-        // The build itself stops with the error of esbuild.
-        return [];
-      };
-
-      onStart(async () => {
+      onStart(() => {
         hasMark = false;
-        // A plugin after this one can also have added a file.
-        added = (await Promise.all((options.inject ?? []).filter((name) => name !== MARK).map(findAdded))).flat();
       });
       onResolve({ filter: new RegExp(`^${MARK}$`) }, () => ({ path: MARK, namespace: NAMESPACE }));
       onResolve({ filter: new RegExp(`^${RUNTIME}$`) }, ({ kind }) =>
@@ -102,13 +92,36 @@ export function qmlModernJs(): Plugin {
 
       const readIdentity = (name: string) => getIdentity(resolve(absWorkingDir, name));
 
-      /** The list of imports says it. Another plugin can already have changed the contents and the size of the output. */
-      const isCode = ({ entryPoint, exports }: Metafile["outputs"][string], sources: Metafile["inputs"]) => {
+      /**
+       * The files of `inject`, as esbuild found them itself. It adds them and the mark to each other file of code, as imports that it does not
+       * follow there. The conversion refuses such an import of the file itself. It leaves out the namespace of a plugin, and what comes after the path.
+       */
+      const findAdded = (sources: Metafile["inputs"]) => {
+        const marked = Object.values(sources).find(({ imports }) => imports.some(({ path }) => path === MARK));
+
+        return marked?.imports.filter(({ external, kind, path }) => external && kind === "import-statement" && path !== MARK).map(({ path }) => path);
+      };
+
+      /** Another plugin can already have changed the contents and the size of the output, thus they do not tell. */
+      const isCode = async ({ entryPoint, exports }: Metafile["outputs"][string], sources: Metafile["inputs"]) => {
         if (entryPoint === undefined || exports === undefined) return false;
         if (exports.length > 0 || sources[entryPoint]?.imports.some(({ path }) => path === MARK)) return true;
+        // Without files of your own in `inject`, each file of code has the mark.
+        if (!options.inject?.some((name) => name !== MARK)) return false;
 
-        // esbuild adds no module to a file that it adds itself.
-        return added.includes(entryPoint) || added.includes(resolve(absWorkingDir, entryPoint));
+        const names = listPaths(entryPoint);
+        const added = findAdded(sources);
+
+        if (added) {
+          const identities = await Promise.all(names.map(readIdentity));
+          const others = await Promise.all(added.map(readIdentity));
+
+          return identities.some((identity) => identity && others.includes(identity)) || names.some((name) => added.some((path) => name.endsWith(`:${path}`)));
+        }
+
+        if (!names.some((name) => canBeCode(name, options.loader))) return false;
+
+        throw new Error(`No file of this build gets the files of \`inject\`, so the plugin cannot tell whether ${entryPoint} is code. Remove \`inject\` from this build.`);
       };
 
       const convertFile = async (file: OutputFile, details: { bytes: number }) => {
@@ -146,6 +159,8 @@ export function qmlModernJs(): Plugin {
 
         if (!hasMark) throw new Error(`Another plugin gave its own answer for the import ${MARK}, or removed it from \`inject\`. Leave it to this plugin.`);
 
+        // esbuild follows a link to the folder, but without a link it keeps the capitals of the option.
+        const workingFolders = [absWorkingDir, await realpath(absWorkingDir)];
         const outputs = Object.entries(details.outputs);
         // Another plugin can add a file to the result. esbuild does not write such a file.
         const files: OutputFile[] = [];
@@ -153,13 +168,13 @@ export function qmlModernJs(): Plugin {
 
         for (const file of outputFiles) {
           // esbuild gives one file without a path when the options have no place for it.
-          const found = file.path === STDOUT ? outputs[0] : outputs.find(([name]) => resolve(absWorkingDir, name) === file.path);
+          const found = file.path === STDOUT ? outputs[0] : outputs.find(([name]) => workingFolders.some((folder) => resolve(folder, name) === file.path));
 
           if (!found) continue;
 
           files.push(file);
 
-          if (!isCode(found[1], details.inputs)) continue;
+          if (!(await isCode(found[1], details.inputs))) continue;
 
           await convertFile(file, found[1]);
 

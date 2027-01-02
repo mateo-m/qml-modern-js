@@ -604,32 +604,79 @@ const serveLast: Plugin = {
   },
 };
 
+// Only Windows finds the same file for it.
+const swapCase = (path: string) => (process.platform === "win32" ? path.toLowerCase() : path);
+
 test.each([
   ["no extension", { inject: ["./last"] }],
   ["the extension of its output", { inject: ["./last.js"] }],
   ["no folder", { inject: ["last.ts"] }],
   ["an absolute path", { inject: [join(folder, "names", "last.ts")] }],
+  ["a path with other capitals", { absWorkingDir: swapCase(join(folder, "names")), inject: [join(folder, "names", "last.ts")] }],
+  ["the name of a file, with external packages", { inject: ["last.ts"], packages: "external" }],
+  ["the name of a file and an alias for it", { inject: ["last.ts"], alias: { "last.ts": "./other.ts" } }],
   ["an alias", { inject: ["start"], alias: { start: "./last.ts" } }],
-  ["text after the path", { entryPoints: { last: "./last.ts?one" }, inject: ["./last?one"] }],
+  ["text after the path", { entryPoints: { last: "./last.ts?one=a/b" }, inject: ["./last?one=a/b"] }],
   ["a plugin that adds it", { plugins: [qmlModernJs(), addLast] }],
   ["a plugin that makes it", { entryPoints: { last: "virtual:last" }, inject: ["virtual:last"], plugins: [serveLast, qmlModernJs()] }],
 ] satisfies [string, BuildOptions][])(
   "esbuild converts a script that is also injected by %s",
-  async (_, options) => {
+  async (_, { entryPoints, ...options }: BuildOptions) => {
     const source = join(folder, "names");
 
     await Bun.write(join(source, "last.ts"), "WorkerScript.onMessage = (e: string) => WorkerScript.sendMessage(`Hello ${e}!`);");
+    await Bun.write(join(source, "other.ts"), 'const note = require("./note.txt");\nimport "./part";\nWorkerScript.onMessage = (e: string) => WorkerScript.sendMessage(`${note} ${e}!`);');
+    await Bun.write(join(source, "part.ts"), "");
+    await Bun.write(join(source, "note.txt"), "`${1}`");
 
+    const entries = { last: "./last.ts", other: "./other.ts", note: "./note.txt" };
     const { outputFiles = [] } = await build({
       absWorkingDir: source,
-      entryPoints: ["./last.ts"],
       outdir: "out",
+      loader: { ".txt": "copy" },
       plugins: [qmlModernJs()],
       write: false,
       ...options,
+      entryPoints: { ...entries, ...entryPoints },
     });
 
-    expect(outputFiles.map(({ text }) => text.includes(".concat("))).toEqual([true]);
+    expect(outputFiles.map(({ path, text }) => [basename(path), text.includes(".concat(")]).sort()).toEqual([
+      ["last.mjs", true],
+      ["note.txt", false],
+      ["other.mjs", true],
+    ]);
+  },
+  BUILD_LIMIT_MS,
+);
+
+test(
+  "esbuild writes its files when the working folder is a link",
+  async () => {
+    const source = join(folder, "behind");
+    const link = join(folder, "link-to-behind");
+
+    await Bun.write(join(source, "app.ts"), "export const greet = (name: string) => `Hello ${name}!`;");
+    symlinkSync(source, link, "junction");
+    await build({ absWorkingDir: link, entryPoints: ["./app.ts"], outfile: "out/app.mjs", plugins: [qmlModernJs()] });
+
+    expect(readFileSync(join(source, "out", "app.mjs"), "utf8")).toContain(".concat(");
+  },
+  BUILD_LIMIT_MS,
+);
+
+test(
+  "esbuild stops when it adds the files to inject to no file",
+  async () => {
+    const source = join(folder, "alone");
+    const options = { absWorkingDir: source, inject: ["./last.js"], loader: { ".txt": "copy" }, logLevel: "silent", outdir: "out", write: false } satisfies BuildOptions;
+
+    await Bun.write(join(source, "last.js"), "globalThis.greet = (name) => `Hello ${name}!`;");
+    await Bun.write(join(source, "note.txt"), "`${1}`");
+    await expect(build({ ...options, entryPoints: ["./last.js"], plugins: [qmlModernJs()] })).rejects.toThrow("Remove `inject` from this build");
+
+    const { outputFiles = [] } = await build({ ...options, entryPoints: ["./note.txt"], plugins: [qmlModernJs()] });
+
+    expect(outputFiles.map(({ text }) => text)).toEqual(["`${1}`"]);
   },
   BUILD_LIMIT_MS,
 );
