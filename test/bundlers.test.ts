@@ -65,6 +65,25 @@ test.each(names)(
 );
 
 test.each(names)(
+  "with %s, an app can put the text classes on globalThis",
+  async (name) => {
+    await buildWith(name, `
+      if (!globalThis.TextDecoder) globalThis.TextDecoder = TextDecoder;
+      if (!globalThis.TextEncoder) globalThis.TextEncoder = TextEncoder;
+
+      const encoder = new globalThis.TextEncoder();
+      const decoder = new globalThis.TextDecoder();
+      export const copy = (text: string) => decoder.decode(encoder.encode(text));
+    `);
+
+    const { copy } = await load();
+
+    expect(copy("aé€😀")).toBe("aé€😀");
+  },
+  BUILD_LIMIT_MS,
+);
+
+test.each(names)(
   "with %s, the timers of the app are the timers of setTimeout",
   async (name) => {
     await buildWith(name, `

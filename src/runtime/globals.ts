@@ -223,6 +223,9 @@ const hostGlobal = Object.create(
   Object.getOwnPropertyDescriptors({
     crypto: hostCrypto,
     navigator: hostNavigator,
+    // QML has none. With the classes of Bun or Node.js here, the package of `hostText` would use them under the names that the build gives to its own classes, and call itself.
+    TextDecoder: undefined,
+    TextEncoder: undefined,
     // The ones of the engine are slow, and its WeakMap can stop the app.
     Map,
     Set,

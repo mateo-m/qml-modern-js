@@ -315,7 +315,7 @@ test(
   BUILD_LIMIT_MS,
 );
 
-test.each(["export const greet = (name) => `Hello ${name}!`;", "globalThis.greet = (name) => `Hello ${name}!`;"])(
+test.each(["export const greet = (name) => `Hello ${name}!`;", "globalThis.greet = (name) => `Hello ${name}!`;", "WorkerScript.onMessage = (e) => WorkerScript.sendMessage(e.items.at(-1));\n"])(
   "esbuild stops when an earlier plugin removes the source map of code from the report: %s",
   async (code) => {
     const removed = join(folder, "removed");

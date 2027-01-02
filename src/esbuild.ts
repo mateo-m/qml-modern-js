@@ -26,11 +26,19 @@ const listPaths = (name: string) => {
   return [name, ...ends.map((end) => name.slice(0, end))];
 };
 
-/** esbuild copies a file as it is, with the same number of bytes. Its file of legal comments has no input. */
-const isCopy = ({ exports, inputs }: Metafile["outputs"][string], details: Metafile) => {
+/** esbuild copies a file as it is, and adds nothing around it. Its file of legal comments has no input. With no map in the full result, another plugin can have removed them, so the size must also be the same. With a map, the size can be other: another plugin can change a copy. */
+const isCopy = ({ bytes, exports, inputs }: Metafile["outputs"][string], details: Metafile, hasMaps: boolean) => {
   const parts = Object.entries(inputs);
 
-  return exports.length === 0 && parts.length < 2 && parts.every(([name, { bytesInOutput }]) => details.inputs[name]?.bytes === bytesInOutput);
+  return (
+    exports.length === 0 &&
+    parts.length < 2 &&
+    parts.every(([name, { bytesInOutput }]) => {
+      const input = details.inputs[name];
+
+      return input?.format === undefined && input?.bytes === bytesInOutput && (hasMaps || bytes === bytesInOutput);
+    })
+  );
 };
 
 /** The plugin for esbuild. Put it after your other plugins. */
@@ -140,7 +148,7 @@ export function qmlModernJs(): Plugin {
           if (!found[1].exports) continue;
 
           if (!isNameless && !maps.has(`${found[0]}.map`)) {
-            if (isCopy(found[1], details)) continue;
+            if (isCopy(found[1], details, maps.size > 0)) continue;
 
             throw new Error(`The source map of ${found[0]} is not in \`metafile\`. Another plugin removed it. This plugin needs it, and removes it later.`);
           }
