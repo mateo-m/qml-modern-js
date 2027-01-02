@@ -26,8 +26,15 @@ const listPaths = (name: string) => {
   return [name, ...ends.map((end) => name.slice(0, end))];
 };
 
-// esbuild puts a footer in each file of code, and in no file that it only copies. Nothing else in the result tells these two apart for sure. Another plugin can change the code first, so the mark is a call: a minifier cannot know what it does, and keeps it.
-const MARK_CALL = `;${CODE_MARK}?.();`;
+// esbuild puts a banner in each file of code, and in no file that it only copies. Nothing else in the result tells these two apart for sure. Another plugin can change the code first, so the mark is a call: a minifier cannot know what it does, and keeps it. In a footer, it could be after a `throw`, where a minifier removes it.
+const MARK_CALL = `${CODE_MARK}?.();`;
+
+/** Only the first line of a file can start with `#!`. */
+const addMark = (banner: string) => {
+  const start = banner.match(/^#!.*/)?.[0] ?? "";
+
+  return [start, MARK_CALL, banner.slice(start.length)].join("\n");
+};
 
 const hasMark = ({ contents }: OutputFile) => Buffer.from(contents.buffer, contents.byteOffset, contents.byteLength).includes(CODE_MARK);
 
@@ -75,12 +82,12 @@ export function qmlModernJs(): Plugin {
       // Without this, esbuild writes the path of each CommonJS file into the bundle.
       options.minifyIdentifiers = true;
       options.sourcemap = false;
-      options.footer = { ...options.footer, js: `${options.footer?.js ?? ""}\n${MARK_CALL}` };
+      options.banner = { ...options.banner, js: addMark(options.banner?.js ?? "") };
       options.metafile = true;
       options.write = false;
 
       onStart(() => {
-        if (options.sourcemap || !options.footer?.js?.includes(MARK_CALL)) throw new Error("Another plugin changed `sourcemap` or `footer`. Put this plugin after it.");
+        if (options.sourcemap || !options.banner?.js?.includes(MARK_CALL)) throw new Error("Another plugin changed `sourcemap` or `banner`. Put this plugin after it.");
       });
       onResolve({ filter: new RegExp(`^${RUNTIME}$`) }, ({ kind }) =>
         kind === "require-call" ? { path: RUNTIME, namespace: NAMESPACE } : { path: RUNTIME, external: true },

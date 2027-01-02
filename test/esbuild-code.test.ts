@@ -388,6 +388,38 @@ test.each([
 );
 
 test(
+  "esbuild keeps a notice at the end of a footer without a semicolon",
+  async () => {
+    const noted = join(folder, "noted.mjs");
+
+    await Bun.write(entry, "export const greet = (name) => `Hello ${name}!`;");
+    await build({ entryPoints: [entry], outfile: noted, footer: { js: "globalThis.ready = true\n//! Mine" }, legalComments: "eof", plugins: [qmlModernJs()] });
+
+    expect(readText(noted)).toContain("//! Mine");
+  },
+  BUILD_LIMIT_MS,
+);
+
+test.each(["", "export const reason = 1;"])(
+  "esbuild converts minified code that always throws: %p",
+  async (start) => {
+    const thrown = join(folder, "thrown.mjs");
+    const shorten = changeOutputs(async (code) => (await transform(code, { minify: true })).code);
+
+    // Without an export, this has the same size before and after the build, as a copy has.
+    await Bun.write(entry, `${start}throw new Error(["Not available"].at(-1));\n`);
+    await build({ entryPoints: [entry], outfile: thrown, plugins: [shorten, qmlModernJs()] });
+
+    const code = readText(thrown);
+
+    expect(code).toContain("Not available");
+    expect(code).not.toContain(".at(-1)");
+    expect(code).not.toContain("qmlModernJsCode");
+  },
+  BUILD_LIMIT_MS,
+);
+
+test(
   "esbuild writes the legal comments of a package to a file of their own",
   async () => {
     const outdir = join(folder, "legal");
@@ -401,7 +433,7 @@ test(
   BUILD_LIMIT_MS,
 );
 
-test.each([{ sourcemap: "inline" }, { footer: { js: "// Mine" } }] satisfies BuildOptions[])(
+test.each([{ sourcemap: "inline" }, { banner: { js: "// Mine" } }] satisfies BuildOptions[])(
   "esbuild stops when a later plugin sets %p",
   async (option) => {
     const stopped = join(folder, "stopped.mjs");
