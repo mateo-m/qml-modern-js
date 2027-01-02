@@ -315,6 +315,46 @@ test(
   BUILD_LIMIT_MS,
 );
 
+test.each(["export const greet = (name) => `Hello ${name}!`;", "globalThis.greet = (name) => `Hello ${name}!`;"])(
+  "esbuild stops when an earlier plugin removes the source map of code from the report: %s",
+  async (code) => {
+    const removed = join(folder, "removed");
+    const hideMaps: Plugin = {
+      name: "hide-maps",
+      setup: ({ onEnd }) =>
+        onEnd((result) => {
+          result.outputFiles = result.outputFiles?.filter(({ path }) => !path.endsWith(".map"));
+
+          for (const name of Object.keys(result.metafile?.outputs ?? {})) {
+            if (name.endsWith(".map")) delete result.metafile?.outputs[name];
+          }
+        }),
+    };
+
+    await Bun.write(entry, code);
+
+    const building = build({ entryPoints: [entry], outdir: removed, logLevel: "silent", plugins: [hideMaps, qmlModernJs()] });
+
+    await expect(building).rejects.toThrow("Another plugin removed it");
+    expect(existsSync(removed)).toBe(false);
+  },
+  BUILD_LIMIT_MS,
+);
+
+test(
+  "esbuild writes the legal comments of a package to a file of their own",
+  async () => {
+    const outdir = join(folder, "legal");
+
+    await Bun.write(entry, "/*! Mine */\nexport const greet = (name) => `Hello ${name}!`;");
+    await build({ entryPoints: [entry], outdir, legalComments: "external", plugins: [qmlModernJs()] });
+
+    expect(readText(join(outdir, "entry.mjs"))).toContain(".concat(");
+    expect(readText(join(outdir, "entry.mjs.LEGAL.txt"))).toContain("Mine");
+  },
+  BUILD_LIMIT_MS,
+);
+
 test.each([{ sourcemap: false }, { outfile: join(folder, "stopped.mjs") }] satisfies BuildOptions[])(
   "esbuild stops when a later plugin sets %p",
   async (option) => {

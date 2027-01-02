@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, realpath, stat, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
-import type { BuildResult, OutputFile, Plugin } from "esbuild";
+import type { BuildResult, Metafile, OutputFile, Plugin } from "esbuild";
 
 import { RUNTIME, RUNTIME_BRIDGE, convertForQml, describeMissing } from "./convert.ts";
 
@@ -24,6 +24,13 @@ const listPaths = (name: string) => {
   const ends = [...name.matchAll(/[?#]/g)].map(({ index }) => index);
 
   return [name, ...ends.map((end) => name.slice(0, end))];
+};
+
+/** esbuild copies a file as it is, with the same number of bytes. Its file of legal comments has no input. */
+const isCopy = ({ exports, inputs }: Metafile["outputs"][string], details: Metafile) => {
+  const parts = Object.entries(inputs);
+
+  return exports.length === 0 && parts.length < 2 && parts.every(([name, { bytesInOutput }]) => details.inputs[name]?.bytes === bytesInOutput);
 };
 
 /** The plugin for esbuild. Put it after your other plugins. */
@@ -130,7 +137,13 @@ export function qmlModernJs(): Plugin {
           files.push(file);
 
           // CSS also has a source map, but no `exports`.
-          if (!found[1].exports || !(isNameless || maps.has(`${found[0]}.map`))) continue;
+          if (!found[1].exports) continue;
+
+          if (!isNameless && !maps.has(`${found[0]}.map`)) {
+            if (isCopy(found[1], details)) continue;
+
+            throw new Error(`The source map of ${found[0]} is not in \`metafile\`. Another plugin removed it. This plugin needs it, and removes it later.`);
+          }
 
           await convertFile(file, found[1]);
 
