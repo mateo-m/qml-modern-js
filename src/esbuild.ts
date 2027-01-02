@@ -33,7 +33,7 @@ const MARK = `${NAMESPACE}:code`;
 export function qmlModernJs(): Plugin {
   return {
     name: "qml-modern-js",
-    setup({ esbuild, initialOptions: options, onEnd, onLoad, onResolve, onStart }) {
+    setup({ esbuild, initialOptions: options, onEnd, onLoad, onResolve, onStart, resolve: resolveImport }) {
       if (USED in options) {
         throw new Error("The plugin already changed these options for another build. Make new options for each build, for example in a function.");
       }
@@ -68,9 +68,25 @@ export function qmlModernJs(): Plugin {
       options.write = false;
 
       let hasMark = false;
+      let added: string[] = [];
 
-      onStart(() => {
+      /** The name that the metafile has for a file of `inject`. */
+      const findAdded = async (name: string) => {
+        // esbuild also accepts the name of a file without `./`, but only if no package has this name.
+        for (const path of [name, `./${name}`]) {
+          const found = await resolveImport(path, { kind: "entry-point", resolveDir: resolve(absWorkingDir) });
+
+          if (found.errors.length === 0) return found.namespace === "file" ? found.path + found.suffix : `${found.namespace}:${found.path}${found.suffix}`;
+        }
+
+        // The build itself stops with the error of esbuild.
+        return [];
+      };
+
+      onStart(async () => {
         hasMark = false;
+        // A plugin after this one can also have added a file.
+        added = (await Promise.all((options.inject ?? []).filter((name) => name !== MARK).map(findAdded))).flat();
       });
       onResolve({ filter: new RegExp(`^${MARK}$`) }, () => ({ path: MARK, namespace: NAMESPACE }));
       onResolve({ filter: new RegExp(`^${RUNTIME}$`) }, ({ kind }) =>
@@ -87,15 +103,12 @@ export function qmlModernJs(): Plugin {
       const readIdentity = (name: string) => getIdentity(resolve(absWorkingDir, name));
 
       /** The list of imports says it. Another plugin can already have changed the contents and the size of the output. */
-      const isCode = async ({ entryPoint, exports }: Metafile["outputs"][string], sources: Metafile["inputs"]) => {
+      const isCode = ({ entryPoint, exports }: Metafile["outputs"][string], sources: Metafile["inputs"]) => {
         if (entryPoint === undefined || exports === undefined) return false;
         if (exports.length > 0 || sources[entryPoint]?.imports.some(({ path }) => path === MARK)) return true;
 
         // esbuild adds no module to a file that it adds itself.
-        const identity = await readIdentity(entryPoint);
-        const added = await Promise.all(ownInject.map(readIdentity));
-
-        return identity !== undefined && added.includes(identity);
+        return added.includes(entryPoint) || added.includes(resolve(absWorkingDir, entryPoint));
       };
 
       const convertFile = async (file: OutputFile, details: { bytes: number }) => {
@@ -146,7 +159,7 @@ export function qmlModernJs(): Plugin {
 
           files.push(file);
 
-          if (!(await isCode(found[1], details.inputs))) continue;
+          if (!isCode(found[1], details.inputs)) continue;
 
           await convertFile(file, found[1]);
 

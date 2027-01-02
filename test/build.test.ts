@@ -589,6 +589,51 @@ test(
   BUILD_LIMIT_MS,
 );
 
+const addLast: Plugin = {
+  name: "add",
+  setup({ initialOptions }) {
+    initialOptions.inject = [...(initialOptions.inject ?? []), "./last.ts"];
+  },
+};
+
+const serveLast: Plugin = {
+  name: "serve",
+  setup({ onLoad, onResolve }) {
+    onResolve({ filter: /^virtual:last$/ }, () => ({ path: "last", namespace: "virtual", suffix: "?one" }));
+    onLoad({ filter: /./, namespace: "virtual" }, () => ({ contents: "WorkerScript.onMessage = (e) => WorkerScript.sendMessage(`Hello ${e}!`);" }));
+  },
+};
+
+test.each([
+  ["no extension", { inject: ["./last"] }],
+  ["the extension of its output", { inject: ["./last.js"] }],
+  ["no folder", { inject: ["last.ts"] }],
+  ["an absolute path", { inject: [join(folder, "names", "last.ts")] }],
+  ["an alias", { inject: ["start"], alias: { start: "./last.ts" } }],
+  ["text after the path", { entryPoints: { last: "./last.ts?one" }, inject: ["./last?one"] }],
+  ["a plugin that adds it", { plugins: [qmlModernJs(), addLast] }],
+  ["a plugin that makes it", { entryPoints: { last: "virtual:last" }, inject: ["virtual:last"], plugins: [serveLast, qmlModernJs()] }],
+] satisfies [string, BuildOptions][])(
+  "esbuild converts a script that is also injected by %s",
+  async (_, options) => {
+    const source = join(folder, "names");
+
+    await Bun.write(join(source, "last.ts"), "WorkerScript.onMessage = (e: string) => WorkerScript.sendMessage(`Hello ${e}!`);");
+
+    const { outputFiles = [] } = await build({
+      absWorkingDir: source,
+      entryPoints: ["./last.ts"],
+      outdir: "out",
+      plugins: [qmlModernJs()],
+      write: false,
+      ...options,
+    });
+
+    expect(outputFiles.map(({ text }) => text.includes(".concat("))).toEqual([true]);
+  },
+  BUILD_LIMIT_MS,
+);
+
 const loadMark: Plugin = {
   name: "load",
   setup({ onLoad }) {
