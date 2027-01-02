@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { mkdir, realpath, stat, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 
 import type { BuildOptions, BuildResult, Metafile, OutputFile, Plugin } from "esbuild";
 
@@ -28,35 +28,45 @@ const listPaths = (name: string) => {
   return [name, ...ends.map((end) => name.slice(0, end))];
 };
 
-// esbuild adds each injected file to each file of code that it reads, and lists it in `metafile` as an import. It adds nothing to a file that it only copies.
-const EMPTY = "./qml-modern-js-empty";
+// For a value that is an object, esbuild itself makes a file, and lists it in `metafile` as an import of each file of code that it reads. A file that it only copies has no imports. No other plugin gets this file, and it adds nothing to the code.
+const CODE = "__qmlModernJsCode";
 
-/** As in esbuild, the longest extension counts. */
-const isCopyLoader = (name: string, loader: Record<string, string> = {}) => {
-  const [extension] = Object.keys(loader)
-    .filter((key) => key && name.endsWith(key))
-    .toSorted((first, second) => second.length - first.length);
+/** esbuild lists the files of `inject` after the files of `define`, without the suffix or the namespace of a plugin. */
+const listInjected = ({ inputs }: Metafile) => {
+  for (const { imports } of Object.values(inputs)) {
+    const start = imports.findIndex(({ path }) => path === `<define:${CODE}>`);
 
-  return extension !== undefined && loader[extension] === "copy";
+    if (start >= 0) return imports.slice(start).flatMap(({ external, kind, path }) => (external && kind === "import-statement" ? [path] : []));
+  }
+
+  // All files of code are in `inject`.
+  return undefined;
 };
 
-const isCopied = (name: string, { bytes, inputs }: Output, { inputs: sources }: Metafile, { inject, loader }: BuildOptions) => {
-  // esbuild injects nothing into the injected files themselves, and one of them can also be an entry point.
-  if (!inject?.some((path) => path !== EMPTY)) return true;
-
-  const size = inputs[name]?.bytesInOutput;
-
-  // A copy has the size of its file. Code is longer than its parts, because esbuild adds a comment or a line end. But another plugin can change a copy, and then report the new size.
-  return size === sources[name]?.bytes && (size === bytes || isCopyLoader(name, loader));
-};
-
-const isCode = (output: Output, details: Metafile, options: BuildOptions) => {
-  // CSS has no `exports`.
-  if (!output.exports) return false;
+const isCode = (name: string, { bytes, entryPoint, exports, inputs }: Output, details: Metafile, { inject, outdir, outExtension }: BuildOptions) => {
+  // CSS has no `exports`. A file that the code loads by its address, or a file with legal comments, is no entry point.
+  if (!exports || !entryPoint) return false;
   // JSON and text become code, but have no import.
-  if (output.exports.length > 0) return true;
+  if (exports.length > 0 || Object.keys(inputs).some((input) => details.inputs[input]?.imports.length)) return true;
+  // The files of `inject` are the only files of code without that import, and one of them can also be an entry point.
+  if (!inject?.length) return false;
 
-  return Object.keys(output.inputs).some((name) => details.inputs[name]?.imports.length || !isCopied(name, output, details, options));
+  const names = listPaths(entryPoint);
+  const size = inputs[entryPoint]?.bytesInOutput;
+  const extension = outExtension?.[".js"] ?? ".js";
+
+  if (size !== details.inputs[entryPoint]?.bytes) return true;
+
+  // In a folder, code gets this extension, and a copy keeps its own.
+  if (outdir) {
+    if (!name.endsWith(extension)) return false;
+    if (!names.some((path) => path.endsWith(extension))) return true;
+  }
+
+  // Code is longer than its parts, because esbuild adds a comment or a line end. But another plugin can change a copy, and then report the new size.
+  if (size === bytes) return false;
+
+  return listInjected(details)?.some((path) => names.some((found) => found.endsWith(basename(path)))) ?? true;
 };
 
 /** The plugin for esbuild. Put it after your other plugins. */
@@ -84,6 +94,7 @@ export function qmlModernJs(): Plugin {
         process: "undefined",
         "process.env.NODE_ENV": '"production"',
         ...options.define,
+        [CODE]: "{}",
       };
       options.bundle = true;
       options.format = "esm";
@@ -92,18 +103,16 @@ export function qmlModernJs(): Plugin {
       // Without this, esbuild writes the path of each CommonJS file into the bundle.
       options.minifyIdentifiers = true;
       options.sourcemap = false;
-      options.inject = [...(options.inject ?? []), EMPTY];
       options.metafile = true;
       options.write = false;
 
       onStart(() => {
-        if (options.sourcemap || !options.inject?.includes(EMPTY)) throw new Error("Another plugin changed `sourcemap` or `inject`. Put this plugin after it.");
+        if (options.sourcemap || !options.define?.[CODE]) throw new Error("Another plugin changed `sourcemap` or `define`. Put this plugin after it.");
       });
       onResolve({ filter: new RegExp(`^${RUNTIME}$`) }, ({ kind }) =>
         kind === "require-call" ? { path: RUNTIME, namespace: NAMESPACE } : { path: RUNTIME, external: true },
       );
-      onResolve({ filter: new RegExp(`^${EMPTY}$`) }, () => ({ path: EMPTY, namespace: NAMESPACE }));
-      onLoad({ filter: /./, namespace: NAMESPACE }, ({ path }) => ({ contents: path === RUNTIME ? RUNTIME_BRIDGE : "" }));
+      onLoad({ filter: /./, namespace: NAMESPACE }, () => ({ contents: RUNTIME_BRIDGE }));
 
       const convertFile = async (file: OutputFile, details: { bytes: number }) => {
         file.contents = new TextEncoder().encode(await convertForQml(file.text));
@@ -153,7 +162,7 @@ export function qmlModernJs(): Plugin {
 
           files.push(file);
 
-          if (!isCode(found[1], details, options)) continue;
+          if (!isCode(...found, details, options)) continue;
 
           await convertFile(file, found[1]);
 

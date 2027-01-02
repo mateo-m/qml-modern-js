@@ -188,19 +188,21 @@ test(
     const code = "globalThis.greet = (e) => `Hello ${e}!`;\n";
     const notice = async (text: string) => `/* Mine */\n${text}`;
 
-    for (const name of ["shim.js", "copy.worker.js"]) await Bun.write(join(source, name), code);
+    for (const name of ["shim.js", "shim.mjs", "copy.worker.js", "copy.worker.mjs", "other.js"]) await Bun.write(join(source, name), code);
 
-    for (const [minify, change] of [
-      [false, async (text: string) => text],
-      [false, notice],
-      [true, async (text: string) => text],
-      [true, notice],
-    ] satisfies [boolean, (text: string) => Promise<string>][]) {
+    for (const [minify, change, extension] of [
+      [false, async (text: string) => text, ".js"],
+      [false, notice, ".js"],
+      [true, async (text: string) => text, ".js"],
+      [true, notice, ".js"],
+      [false, async (text: string) => text, ".mjs"],
+      [false, notice, ".mjs"],
+    ] satisfies [boolean, (text: string) => Promise<string>, string][]) {
       const { outputFiles } = await build({
         absWorkingDir: source,
-        entryPoints: ["./shim.js", "./copy.worker.js"],
-        inject: ["./shim.js"],
-        loader: { ".worker.js": "copy" },
+        entryPoints: [`./shim${extension}`, `./copy.worker${extension}`, "./other.js"],
+        inject: [`./shim${extension}`],
+        loader: { ".worker.js": "copy", ".worker.mjs": "copy" },
         minify,
         outdir: "out",
         plugins: [changeOutputs(change), qmlModernJs()],
@@ -219,7 +221,15 @@ const worker = "WorkerScript.onMessage = (e) => WorkerScript.sendMessage(`Hello 
 
 const serveWorkers: Plugin = {
   name: "serve",
-  setup({ onLoad, onResolve }) {
+  setup({ onLoad, onResolve, onStart }) {
+    const ready = new Map<string, string>();
+
+    onStart(async () => {
+      await Bun.sleep(50);
+      ready.set("late", join(folder, "generated.js"));
+    });
+    onResolve({ filter: /^found$/ }, ({ resolveDir }) => ({ path: join(resolveDir, "last.mjs") }));
+    onResolve({ filter: /^late$/ }, ({ path }) => ({ path: ready.get(path) ?? "" }));
     onResolve({ filter: /^virtual:/ }, ({ path }) => ({ path: path.slice(8), namespace: "virtual" }));
     onLoad({ filter: /./, namespace: "virtual" }, () => ({ contents: worker }));
     onResolve({ filter: /^generated$/ }, () => ({ path: join(folder, "generated.js") }));
@@ -243,6 +253,12 @@ test.each([
   ["from a plugin", { code: "virtual:last" }, {}],
   ["at a path without a file", { code: "generated", other: "./other.js" }, {}],
   ["with a longer extension than a copied file", { code: "./special.worker.js", copy: "./last.js" }, { ".worker.js": "js", ".js": "copy" }],
+  ["with the extension of the result", { code: "./last.mjs", copy: "./vendor.copy.mjs", other: "./other.js" }, { ".copy.mjs": "copy" }],
+  ["with the extension of the result, as the only code", { code: "./last.mjs", copy: "./vendor.copy.mjs" }, { ".copy.mjs": "copy" }],
+  ["at a path that a plugin finds, with the extension of the result", { code: "found" }, {}],
+  ["with a suffix", { code: "./last.js#worker", other: "./other.js" }, {}],
+  ["with a suffix, as the only code", { code: "./last.js?worker" }, {}],
+  ["from a plugin that gets ready late", { code: "late", copy: "raw:last" }, {}],
   ["next to a raw copy", { code: "./last.js", copy: "./last.js?raw" }, {}],
   ["next to a copy with the same name from a plugin", { code: "virtual:last", copy: "raw:last" }, {}],
 ] satisfies [string, Record<"code", string> & Record<string, string>, BuildOptions["loader"]][])(
@@ -250,7 +266,7 @@ test.each([
   async (_, entryPoints, loader) => {
     const source = join(folder, "injected");
 
-    for (const name of ["last.js", "other.js", "special.worker.js"]) await Bun.write(join(source, name), worker);
+    for (const name of ["last.js", "last.mjs", "other.js", "special.worker.js", "vendor.copy.mjs"]) await Bun.write(join(source, name), worker);
 
     const { outputFiles } = await build({
       absWorkingDir: source,
@@ -264,6 +280,143 @@ test.each([
     const converted = outputFiles.map(({ path, text }) => [basename(path).split(".")[0], text !== worker]);
 
     expect(Object.fromEntries(converted)).toEqual(Object.fromEntries(Object.keys(entryPoints).map((name) => [name, name !== "copy"])));
+  },
+  BUILD_LIMIT_MS,
+);
+
+/** An optimizer that changes what it finds and, as it must, reports the new size. */
+const changeOutput = (pattern: RegExp, change: (text: string) => string): Plugin => ({
+  name: "optimize",
+  setup: ({ onEnd }) =>
+    onEnd(({ metafile, outputFiles = [] }) => {
+      for (const file of outputFiles) {
+        if (!pattern.test(file.path)) continue;
+
+        file.contents = new TextEncoder().encode(change(file.text));
+
+        const [, details] = Object.entries(metafile?.outputs ?? {}).find(([name]) => basename(name) === basename(file.path)) ?? [];
+
+        Object.assign(details ?? {}, { bytes: file.contents.length });
+      }
+    }),
+});
+
+test(
+  "esbuild leaves a file alone that the code loads by its address, also when an earlier plugin makes it smaller",
+  async () => {
+    const source = join(folder, "assets");
+
+    await Bun.write(join(source, "cities.json"), '[\n  "Paris",\n  "Nice"\n]\n');
+    await Bun.write(join(source, "helpers.js"), "export const shared = (name) => `Hello ${name}!`;");
+    await Bun.write(join(source, "core.js"), 'import url from "./cities.json"; export const text = shared(url);');
+
+    const { outputFiles } = await build({
+      absWorkingDir: source,
+      entryPoints: ["./core.js"],
+      inject: ["./helpers.js"],
+      loader: { ".json": "file" },
+      outdir: "out",
+      plugins: [changeOutput(/\.json$/, (text) => JSON.stringify(JSON.parse(text))), qmlModernJs()],
+      write: false,
+    });
+
+    expect(outputFiles.find(({ path }) => path.endsWith(".json"))?.text).toBe('["Paris","Nice"]');
+    expect(outputFiles.find(({ path }) => path.endsWith("core.mjs"))?.text).toContain(".concat(");
+  },
+  BUILD_LIMIT_MS,
+);
+
+test.each(["./qmldir", "./Main.qml", "./Main.qml?raw", "./Main.qml#v1"])(
+  "esbuild leaves the copy of %s alone when an earlier plugin adds to it",
+  async (copy) => {
+    const source = join(folder, "copies");
+
+    await Bun.write(join(source, "qmldir"), "module Demo\n");
+    await Bun.write(join(source, "Main.qml"), "import QtQuick 2.15\nItem {}\n");
+    await Bun.write(join(source, "helpers.js"), "export const shared = (name) => `Hello ${name}!`;");
+    await Bun.write(join(source, "core.js"), 'export const text = shared("you");');
+
+    const { outputFiles } = await build({
+      absWorkingDir: source,
+      entryPoints: [copy, "./core.js"],
+      inject: ["./helpers.js"],
+      loader: { "": "copy", ".qml": "copy" },
+      outdir: "out",
+      plugins: [changeOutput(/qmldir|Main/, (text) => `// Mine\n${text}`), qmlModernJs()],
+      write: false,
+    });
+
+    expect(outputFiles.find(({ path }) => /qmldir|Main/.test(path))?.text).toStartWith("// Mine\n");
+  },
+  BUILD_LIMIT_MS,
+);
+
+test(
+  "esbuild works after a plugin that finds each entry point itself",
+  async () => {
+    const source = join(folder, "roots");
+    const find: Plugin = {
+      name: "find",
+      setup: ({ onResolve }) => onResolve({ filter: /./ }, ({ kind, path }) => (kind === "entry-point" ? { path: join(source, "src", path) } : undefined)),
+    };
+
+    await Bun.write(join(source, "src", "core.ts"), "export const greet = (name: string) => `Hello ${name}!`;");
+    await Bun.write(join(source, "src", "last.ts"), worker);
+
+    const { outputFiles } = await build({
+      absWorkingDir: source,
+      entryPoints: ["core.ts", "last.ts"],
+      inject: ["last.ts"],
+      outdir: "out",
+      plugins: [find, qmlModernJs()],
+      write: false,
+    });
+
+    for (const { text } of outputFiles) expect(text).toContain(".concat(");
+  },
+  BUILD_LIMIT_MS,
+);
+
+test(
+  "esbuild converts an injected script that an earlier plugin loads as code, next to copied scripts",
+  async () => {
+    const source = join(folder, "overridden");
+    const last = "WorkerScript.onMessage = (e) => WorkerScript.sendMessage(e.items.at(-1));\n";
+    const load: Plugin = {
+      name: "load",
+      setup: ({ onLoad }) => onLoad({ filter: /last\.js$/ }, () => ({ contents: last, loader: "js" })),
+    };
+
+    for (const name of ["last.js", "vendor.js"]) await Bun.write(join(source, name), last);
+
+    const { outputFiles } = await build({
+      absWorkingDir: source,
+      entryPoints: ["last.js", "vendor.js"],
+      inject: ["last.js"],
+      loader: { ".js": "copy" },
+      outdir: "out",
+      plugins: [load, qmlModernJs()],
+      write: false,
+    });
+
+    expect(outputFiles.find(({ path }) => path.endsWith("last.mjs"))?.text).not.toContain(".at(-1)");
+    expect(outputFiles.find(({ path }) => path.endsWith("vendor.js"))?.text).toBe(last);
+  },
+  BUILD_LIMIT_MS,
+);
+
+test(
+  "esbuild keeps an object that you define",
+  async () => {
+    const options = { define: { SETTINGS: '{"name":"you"}' } };
+
+    await Bun.write(entry, "export const text = `Hello ${SETTINGS.name}!`;");
+    await build({ entryPoints: [entry], outfile, ...options, plugins: [qmlModernJs()] });
+
+    const { text } = await import(`${pathToFileURL(outfile).href}?settings`);
+
+    expect(text).toBe("Hello you!");
+    expect(readText(outfile)).not.toContain("qmlModernJsCode");
   },
   BUILD_LIMIT_MS,
 );
@@ -500,7 +653,7 @@ test(
   BUILD_LIMIT_MS,
 );
 
-test.each([{ sourcemap: "inline" }, { inject: [] }] satisfies BuildOptions[])(
+test.each([{ sourcemap: "inline" }, { define: {} }] satisfies BuildOptions[])(
   "esbuild stops when a later plugin sets %p",
   async (option) => {
     const stopped = join(folder, "stopped.mjs");
