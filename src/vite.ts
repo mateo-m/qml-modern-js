@@ -57,12 +57,14 @@ export function qmlModernJs(): Plugin {
     },
     // Vite adds an object from `config` to a list of outputs as one more output, so each output gets these values here. The
     // plugins of an output run after those of the build, so the conversion is the last one of them.
-    outputOptions: (options) => ({
-      ...options,
-      codeSplitting: false,
-      sourcemap: false,
-      plugins: [options.plugins, converter],
-    }),
+    outputOptions(options) {
+      // Without `formats`, a library of Vite also gets a UMD file, and QML cannot import that.
+      if (!["es", "esm", "module"].includes(options.format ?? "es")) {
+        this.error(`QML cannot read the format "${options.format}". Set \`formats: ["es"]\` in \`build.lib\`.`);
+      }
+
+      return { ...options, codeSplitting: false, sourcemap: false, plugins: [options.plugins, converter] };
+    },
     resolveId: {
       order: "pre",
       handler(id, _, { kind }) {

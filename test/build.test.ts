@@ -610,6 +610,23 @@ test.each([
 );
 
 test(
+  "Vite stops for a library that also has a format that QML cannot import",
+  async () => {
+    await Bun.write(entry, "export const one = 1;");
+    await expect(
+      buildWithVite({
+        root: folder,
+        configFile: false,
+        logLevel: "silent",
+        plugins: [qmlModernJsForVite()],
+        build: { lib: { entry, name: "core", fileName: "core" }, outDir: join(folder, "formats") },
+      }),
+    ).rejects.toThrow('`formats: ["es"]`');
+  },
+  BUILD_LIMIT_MS,
+);
+
+test(
   "Vite converts what a plugin of the output adds",
   async () => {
     await Bun.write(entry, "export const one = 1;");

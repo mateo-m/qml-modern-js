@@ -21,7 +21,7 @@ addMethods(Object, {
 
     for (const [key, value] of entries) {
       // An assignment to this name changes the prototype.
-      if (key === "__proto__") Object.defineProperty(record, key, { value, writable: true, enumerable: true, configurable: true });
+      if (String(key) === "__proto__") Object.defineProperty(record, key, { value, writable: true, enumerable: true, configurable: true });
       else record[key] = value;
     }
 

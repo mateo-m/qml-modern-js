@@ -1,5 +1,5 @@
 {
- "wiki": "88b02614a69c2091afe8acd1a082df50d0390c3e",
+ "wiki": "c7620d14e87d360acf84de901e79a983d033d707",
  "files": {
   ".github/actions/check/action.yml": "d89ae93692be",
   ".github/workflows/ci.yml": "ee80cf35a883",
@@ -245,7 +245,7 @@
     "src/vite.ts#BRIDGE": "b269547e8a1a",
     "src/vite.ts#converter": "5fcf26dd12d7",
     "src/vite.ts#hasRuntime": "4fb9a77afbf1",
-    "src/vite.ts#qmlModernJs": "325edd5d6af2",
+    "src/vite.ts#qmlModernJs": "5f0a92d9d369",
     "tools/build.ts": "6c8bb76160da",
     "tools/build.ts#compiler": "353420921b7b",
     "tools/build.ts#packageFolder": "9743b733acd2"
@@ -378,7 +378,7 @@
     "src/runtime/build-values.d.ts": "7de321db3e0a",
     "src/runtime/build-values.d.ts#HOST_DISPLAY_NAMES": "f7b1d3dbbded",
     "src/runtime/build-values.d.ts#HOST_SCRIPTS": "17a4a759d9dc",
-    "src/runtime/builtins.ts": "4021d625f7cc",
+    "src/runtime/builtins.ts": "572afcc2cf47",
     "src/runtime/builtins.ts#Method": "0350b5ab036d",
     "src/runtime/builtins.ts#addMethods": "ba7a1eb0c9ba",
     "src/runtime/builtins.ts#computeIndex": "3e4af4c24ccd",
@@ -852,7 +852,7 @@
     "src/runtime/arrays.ts#hostApply": "c43e32261d1d",
     "src/runtime/arrays.ts#hostCallMethod": "07d09ec67e57",
     "src/runtime/arrays.ts#isArray": "5d88283002db",
-    "src/runtime/builtins.ts": "4021d625f7cc",
+    "src/runtime/builtins.ts": "572afcc2cf47",
     "src/runtime/builtins.ts#Method": "0350b5ab036d",
     "src/runtime/builtins.ts#addMethods": "ba7a1eb0c9ba",
     "src/runtime/builtins.ts#computeIndex": "3e4af4c24ccd",
@@ -1199,7 +1199,7 @@
     "src/vite.ts#BRIDGE": "b269547e8a1a",
     "src/vite.ts#converter": "5fcf26dd12d7",
     "src/vite.ts#hasRuntime": "4fb9a77afbf1",
-    "src/vite.ts#qmlModernJs": "325edd5d6af2"
+    "src/vite.ts#qmlModernJs": "5f0a92d9d369"
    }
   },
   "Runtime": {
@@ -1289,7 +1289,7 @@
     "src/vite.ts#BRIDGE": "b269547e8a1a",
     "src/vite.ts#converter": "5fcf26dd12d7",
     "src/vite.ts#hasRuntime": "4fb9a77afbf1",
-    "src/vite.ts#qmlModernJs": "325edd5d6af2"
+    "src/vite.ts#qmlModernJs": "5f0a92d9d369"
    }
   },
   "The-build#from-an-older-version": {
@@ -1319,7 +1319,7 @@
     "src/vite.ts#BRIDGE": "b269547e8a1a",
     "src/vite.ts#converter": "5fcf26dd12d7",
     "src/vite.ts#hasRuntime": "4fb9a77afbf1",
-    "src/vite.ts#qmlModernJs": "325edd5d6af2"
+    "src/vite.ts#qmlModernJs": "5f0a92d9d369"
    }
   },
   "The-build#other-bundlers": {
@@ -1345,7 +1345,7 @@
    }
   },
   "The-build#vite": {
-   "text": "5c17ce41a70e",
+   "text": "4027fb33218d",
    "code": {
     "src/convert.ts#RUNTIME": "8cd4595f7f89",
     "src/convert.ts#RUNTIME_BRIDGE": "ef81bc93193c",
@@ -1359,7 +1359,7 @@
     "src/vite.ts#BRIDGE": "b269547e8a1a",
     "src/vite.ts#converter": "5fcf26dd12d7",
     "src/vite.ts#hasRuntime": "4fb9a77afbf1",
-    "src/vite.ts#qmlModernJs": "325edd5d6af2"
+    "src/vite.ts#qmlModernJs": "5f0a92d9d369"
    }
   },
   "The-build#what-stops-the-build": {
