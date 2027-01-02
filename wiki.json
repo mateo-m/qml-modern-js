@@ -4,14 +4,13 @@
       "exports": "src/index.ts"
     },
     {
-      "exports": "src/runtime/index.ts"
+      "exports": "src/esbuild.ts"
     },
     {
-      "command": [
-        "bun",
-        "src/cli.ts"
-      ],
-      "name": "qml-modern-js"
+      "exports": "src/vite.ts"
+    },
+    {
+      "exports": "src/runtime/index.ts"
     }
   ],
   "ignore": [
@@ -43,9 +42,12 @@
       "propertyIsEnumerable",
       "transfer"
     ],
-    "qml-modern-js 0.1.0": [
-      "--schema-files",
-      "--zod"
+    "qml-modern-js 0.2.0": [
+      "buildForQml",
+      "createLazy",
+      "readFilePart",
+      "readFileSize",
+      "sendRequest"
     ],
     "regular expressions": [
       "$1"
@@ -54,6 +56,7 @@
       "z.compile",
       "z.config",
       "zod/mini",
+      "z.lazy",
       "jitless"
     ]
   },

@@ -1,6 +1,7 @@
 import QtQuick 2.15
 import QtTest 1.15
 import "checks" as Checks
+import "vite-checks" as ViteChecks
 import "expected.js" as Expected
 
 Item {
@@ -11,6 +12,8 @@ Item {
 
     Component { id: checksCore; Checks.Core {} }
 
+    Component { id: viteChecksCore; ViteChecks.Core {} }
+
     Component { id: page; Loader {} }
 
     SignalSpy { id: answers; signalName: "received" }
@@ -19,12 +22,8 @@ Item {
         name: "Engine"
         when: windowShown
 
-        function init_data() {
-            return [{ tag: "worker", inWorker: true }, { tag: "screen thread", inWorker: false }];
-        }
-
-        function readAnswer(inWorker, message) {
-            var core = createTemporaryObject(checksCore, root, { inWorker: inWorker });
+        function readAnswer(parts, inWorker, message) {
+            var core = createTemporaryObject(parts, root, { inWorker: inWorker });
 
             tryCompare(core, "isReady", true);
             answers.target = core;
@@ -36,21 +35,23 @@ Item {
             return JSON.parse(answers.signalArguments[0][0].json);
         }
 
-        function test_checks(thread) {
+        function test_checks_data() {
+            return [
+                { tag: "esbuild, worker", parts: checksCore, inWorker: true },
+                { tag: "esbuild, screen thread", parts: checksCore, inWorker: false },
+                { tag: "Vite, worker", parts: viteChecksCore, inWorker: true },
+                { tag: "Vite, screen thread", parts: viteChecksCore, inWorker: false }
+            ];
+        }
+
+        function test_checks(bundle) {
             for (var name in Expected.values) {
                 compare(
-                    JSON.stringify(readAnswer(thread.inWorker, { kind: "check", name: name }), null, 1),
+                    JSON.stringify(readAnswer(bundle.parts, bundle.inWorker, { kind: "check", name: name }), null, 1),
                     JSON.stringify(Expected.values[name], null, 1),
                     name
                 );
             }
-        }
-
-        function test_requests(thread) {
-            compare(
-                JSON.stringify(readAnswer(thread.inWorker, { kind: "request", address: Expected.address })),
-                JSON.stringify(Expected.requests)
-            );
         }
 
         function test_zod_data() {

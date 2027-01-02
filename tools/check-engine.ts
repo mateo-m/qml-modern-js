@@ -36,8 +36,6 @@ async function installApp(target: string, dependencies: Readonly<Record<string, 
   await run(["bun", "install", "--ignore-scripts"], target);
 }
 
-const FILE = "0123456789";
-
 const books = { books: [{ title: "Emma" }, { title: "Les Misérables", language: "fr" }] };
 
 const server = Bun.serve({
@@ -45,21 +43,6 @@ const server = Bun.serve({
   port: 0,
   routes: {
     "/books.json": Response.json(books),
-    "/echo": async (request) =>
-      new Response(`${request.method} ${request.headers.get("x-test")} ${await request.text()}`),
-    "/slow": async () => {
-      await Bun.sleep(1000);
-
-      return new Response("late");
-    },
-    "/file": (request) => {
-      const [, from, to] = /^bytes=(\d+)-(\d+)$/.exec(request.headers.get("range") ?? "") ?? [];
-      const headers = { "accept-ranges": "bytes" };
-
-      return from === undefined || to === undefined
-        ? new Response(FILE, { headers })
-        : new Response(FILE.slice(Number(from), Number(to) + 1), { status: 206, headers });
-    },
     "/example/:name": ({ params }) => new Response(Bun.file(join(testFolder, "example", params.name))),
   },
   fetch: () => new Response("none", { status: 404 }),
@@ -68,14 +51,17 @@ const server = Bun.serve({
 try {
   await run(["bun", "pm", "pack", "--destination", folder], packageFolder);
   await installApp(appFolder, {
+    esbuild: manifest.dependencies.esbuild,
+    vite: manifest.devDependencies.vite,
     zod: manifest.devDependencies.zod,
     "zod-4.5": "npm:zod@4.5.0",
     "zod-4.4": "npm:zod@4.4.3",
   });
-  await installApp(plainFolder, {});
+  await installApp(plainFolder, { esbuild: manifest.dependencies.esbuild });
 
   cpSync(join(packageFolder, "example"), appFolder, { recursive: true });
   cpSync(join(packageFolder, "test", "engine"), join(appFolder, "checks"), { recursive: true });
+  cpSync(join(packageFolder, "example", "build.ts"), join(plainFolder, "build.ts"));
   writeFileSync(join(plainFolder, "core.ts"), "export const add = (one: number, other: number) => one + other;\n");
 
   const compiler = [
@@ -84,15 +70,14 @@ try {
   ];
 
   await run([...compiler, "core.ts", "build.ts"], appFolder);
+  await run(["bun", "x", "vite", "build", "--logLevel", "warn"], appFolder);
   await run(["bun", "build.ts"], appFolder);
-
-  const checksCore = join(testFolder, "checks", "core.mjs");
 
   cpSync(join(appFolder, "app"), join(testFolder, "example"), { recursive: true });
   cpSync(join(appFolder, "app"), join(testFolder, "checks"), { recursive: true });
-  await run(["bun", "x", "qml-modern-js", "checks/core.ts", checksCore], appFolder);
-  await run(["bun", "x", "qml-modern-js", "core.ts", "core.mjs"], plainFolder);
-  await run(["bun", "checks/build-zod.ts", testFolder], appFolder);
+  cpSync(join(appFolder, "app"), join(testFolder, "vite-checks"), { recursive: true });
+  await run(["bun", "checks/build.ts", testFolder], appFolder);
+  await run(["node", "build.ts"], plainFolder);
 
   const values: Record<string, unknown> = {};
 
@@ -104,13 +89,6 @@ try {
   const expected = {
     values,
     address: server.url.origin,
-    requests: {
-      echo: [200, "POST one é"],
-      missing: [404, "none"],
-      slow: null,
-      size: FILE.length,
-      part: [true, FILE.slice(2, 6)],
-    },
     shownText: "Emma (English)\nLes Misérables (French)",
   };
 

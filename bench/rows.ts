@@ -64,9 +64,9 @@ export const rows: Readonly<Record<string, string>> = {
     import "../jitless.ts"; import * as z from "zod";
     export const schemas = Array.from({ length: 500 }, () => ${SCHEMA});
     export const run = () => ({});`,
-  "zod: 500 schemas with createLazy": `
-    import "../jitless.ts"; import * as z from "zod"; import { createLazy } from "qml-modern-js/runtime";
-    export const schemas = Array.from({ length: 500 }, () => createLazy(() => ${SCHEMA}));
+  "zod: 500 schemas in functions": `
+    import "../jitless.ts"; import * as z from "zod";
+    export const schemas = Array.from({ length: 500 }, () => () => ${SCHEMA});
     export const run = () => ({});`,
 
   "Map: qml-modern-js": `

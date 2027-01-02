@@ -19,7 +19,11 @@ addMethods(Object, {
   fromEntries: (entries: Iterable<readonly [PropertyKey, unknown]>) => {
     const record: Record<PropertyKey, unknown> = {};
 
-    for (const [key, value] of entries) record[key] = value;
+    for (const [key, value] of entries) {
+      // An assignment to this name changes the prototype.
+      if (key === "__proto__") Object.defineProperty(record, key, { value, writable: true, enumerable: true, configurable: true });
+      else record[key] = value;
+    }
 
     return record;
   },

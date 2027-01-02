@@ -10,7 +10,7 @@ QtObject {
     property var receive: Code.createCore({
         language: Qt.locale().name.split("_")[0],
         post: function (message) { host.posted(message); },
-        sendXhr: function (xhr, body) { xhr.send(body); }
+        sendXhr: function (xhr) { xhr.send(); }
     })
 
     function post(message) { host.receive(message); }

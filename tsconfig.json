@@ -30,6 +30,8 @@
       "qml-modern-js": [
         "./src/index.ts"
       ],
+      "qml-modern-js/esbuild": ["./src/esbuild.ts"],
+      "qml-modern-js/vite": ["./src/vite.ts"],
       "qml-modern-js/runtime": [
         "./src/runtime/index.ts"
       ]

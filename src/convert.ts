@@ -1,9 +1,8 @@
-import { writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { extname, join } from "node:path";
 
 import { transformAsync } from "@babel/core";
 import { build } from "esbuild";
-import type { BuildOptions, BuildResult, Plugin } from "esbuild";
+import type { BuildResult } from "esbuild";
 
 import { createQmlClosurePlugin } from "./closures.ts";
 import { createDisplayNames, createScripts } from "./display-names.ts";
@@ -12,29 +11,17 @@ import { createQmlIterationPlugin } from "./iteration.ts";
 import { createQmlReturnsPlugin } from "./returns.ts";
 import { createQmlSyntaxPlugin } from "./syntax.ts";
 
+/** The bundler must leave the imports of this module in the bundle. */
+export const RUNTIME = "qml-modern-js/runtime";
+
 const packageFolder = join(import.meta.dirname, "..");
 
 const findRuntimeFile = (name: string) =>
-  join(import.meta.dirname, "runtime", `${name}${import.meta.path.endsWith(".ts") ? ".ts" : ".js"}`);
+  join(import.meta.dirname, "runtime", `${name}${extname(import.meta.filename)}`);
 
 const UNSAFE_CALL = /\bnew Weak(?:Map|Set)\b|\bObject\.definePropert(?:y|ies)\b|\bprocess\.env\b/;
 
 const LOOKBEHIND = /.{0,40}\(\?<[=!].{0,40}/;
-
-/** The first esbuild step. A tool that builds again and again can keep an esbuild context here. */
-export type BundleStep = (options: BuildOptions) => Promise<BuildResult>;
-
-export type QmlBuild = {
-  /** The TypeScript or JavaScript file that starts the app. Its exports are the exports of the bundle. */
-  readonly entry: string;
-  /** The `.mjs` file to write. */
-  readonly outfile: string;
-  /** More esbuild plugins for the first step. They run before the plugins of this package. */
-  readonly plugins?: readonly Plugin[] | undefined;
-  readonly alias?: Readonly<Record<string, string>> | undefined;
-  readonly define?: Readonly<Record<string, string>> | undefined;
-  readonly bundle?: BundleStep | undefined;
-};
 
 function readCode(result: BuildResult) {
   const [output] = result.outputFiles ?? [];
@@ -44,20 +31,13 @@ function readCode(result: BuildResult) {
   return output.text;
 }
 
-/** Bundle an app for Qt 5.15, write the bundle to `outfile`, and return its code. */
-export async function buildForQml({
-  entry,
-  outfile,
-  plugins = [],
-  alias = {},
-  define = {},
-  bundle = build,
-}: QmlBuild) {
-  const bundled = await bundle({
-    entryPoints: [resolve(entry)],
+/** Convert a bundle, which is one ES module with the full app, to code that the engine of QML can run. */
+export async function convertForQml(bundle: string) {
+  const complete = await build({
+    // With no folder here, an import that the bundler left in the code is an error, and not a file of this package.
+    stdin: { contents: bundle, loader: "js" },
     inject: ["builtins", "globals"].map(findRuntimeFile),
     write: false,
-    outfile,
     bundle: true,
     format: "esm",
     platform: "neutral",
@@ -86,7 +66,7 @@ export async function buildForQml({
     },
     legalComments: "none",
     // The app and the injected files must share one copy of the runtime, or the timers of the app never reach `setTimeout`.
-    alias: { ...alias, "qml-modern-js/runtime": findRuntimeFile("index") },
+    alias: { [RUNTIME]: findRuntimeFile("index") },
     define: {
       // esbuild stops with an internal error when `define` has an object and `inject` has files. So the value is JSON text.
       HOST_DISPLAY_NAMES: JSON.stringify(JSON.stringify(createDisplayNames())),
@@ -96,15 +76,13 @@ export async function buildForQml({
       TextDecoder: "hostText.TextDecoder",
       TextEncoder: "hostText.TextEncoder",
       "process.env.NODE_ENV": '"production"',
-      ...define,
     },
-    plugins: [...plugins],
-    // esbuild reads a module with a BigInt literal before it drops the module. The second step fails if a literal is still there.
+    // The next step fails if a BigInt literal is still there.
     logOverride: { bigint: "silent" },
     logLevel: "warning",
   });
 
-  const converted = await transformAsync(readCode(bundled), {
+  const converted = await transformAsync(readCode(complete), {
     // Babel finds its plugins from this folder, so an app does not have to install them.
     cwd: packageFolder,
     babelrc: false,
@@ -147,7 +125,6 @@ export async function buildForQml({
       "Reflect.ownKeys": "hostListOwnKeys",
     },
     write: false,
-    outfile,
     bundle: true,
     format: "esm",
     platform: "neutral",
@@ -186,8 +163,6 @@ export async function buildForQml({
   if (lookbehind !== null) {
     throw new Error(`Qt 5.15 cannot read the lookbehind in this RegExp: ${lookbehind[0]}`);
   }
-
-  writeFileSync(outfile, code);
 
   return code;
 }

@@ -1,6 +1,8 @@
-import { buildForQml } from "qml-modern-js";
+import { build } from "esbuild";
+import { qmlModernJs } from "qml-modern-js/esbuild";
 
-await buildForQml({
-  entry: "core.ts",
+await build({
+  entryPoints: ["core.ts"],
   outfile: "app/core.mjs",
+  plugins: [qmlModernJs()],
 });
