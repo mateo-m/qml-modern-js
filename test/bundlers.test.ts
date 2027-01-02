@@ -47,6 +47,23 @@ test(
   BUILD_LIMIT_MS,
 );
 
+// Bun and Node.js have their own `TextDecoder`, and QML has none.
+test.each(names)(
+  "with %s, a test outside QML can load a core that reads bytes at its start",
+  async (name) => {
+    await buildWith(name, `
+      const encoder = new TextEncoder();
+      const decoder = new TextDecoder();
+      export const copy = (text: string) => decoder.decode(encoder.encode(text));
+    `);
+
+    const { copy } = await load();
+
+    expect(copy("aé€😀")).toBe("aé€😀");
+  },
+  BUILD_LIMIT_MS,
+);
+
 test.each(names)(
   "with %s, the timers of the app are the timers of setTimeout",
   async (name) => {

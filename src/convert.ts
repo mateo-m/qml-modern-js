@@ -102,6 +102,9 @@ export async function convertForQml(bundle: string) {
       HOST_SCRIPTS: JSON.stringify(createScripts()),
       fetch: "undefined",
       process: "undefined",
+      // The package of `hostText` takes the class of Bun or Node.js from here, and would then call itself. QML has none.
+      "globalThis.TextDecoder": "undefined",
+      "globalThis.TextEncoder": "undefined",
       TextDecoder: "hostText.TextDecoder",
       TextEncoder: "hostText.TextEncoder",
       "process.env.NODE_ENV": '"production"',
