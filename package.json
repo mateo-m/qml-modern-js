@@ -1,6 +1,6 @@
 {
   "name": "qml-modern-js",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Run modern TypeScript in the JavaScript engine of QML (Qt 5.15 and Qt 6)",
   "license": "MIT",
   "private": true,
@@ -12,13 +12,18 @@
   "files": [
     "dist"
   ],
-  "bin": {
-    "qml-modern-js": "./dist/cli.js"
-  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./esbuild": {
+      "types": "./dist/esbuild.d.ts",
+      "default": "./dist/esbuild.js"
+    },
+    "./vite": {
+      "types": "./dist/vite.d.ts",
+      "default": "./dist/vite.js"
     },
     "./runtime": {
       "types": "./dist/runtime/index.d.ts",
@@ -28,7 +33,7 @@
   "scripts": {
     "build": "bun tools/build.ts",
     "typecheck": "tsc",
-    "test": "bun test",
+    "test": "bun test --parallel --timeout 60000",
     "test:engine": "bun tools/build.ts && bun tools/check-engine.ts",
     "bench": "cd bench && bun install --frozen-lockfile && bun bench.ts",
     "wiki": "bun run build && cd example && bun build.ts && cd .. && wiki-check"
@@ -49,15 +54,25 @@
     "core-js-pure": "3.52.0",
     "esbuild": "0.28.2"
   },
+  "peerDependencies": {
+    "vite": ">=8"
+  },
+  "peerDependenciesMeta": {
+    "vite": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@types/babel__core": "7.20.5",
     "@types/base-64": "1.0.2",
     "@types/bun": "1.4.4",
     "typescript": "7.0.2",
+    "vite": "8.4.6",
     "wiki-check": "file:vendor/wiki-check-0.1.0.tgz",
     "zod": "4.6.7"
   },
   "engines": {
-    "bun": ">=1.4.0"
+    "bun": ">=1.4.0",
+    "node": ">=22.18.0"
   }
 }

@@ -1,6 +1,3 @@
-import { createLazy } from "qml-modern-js/runtime";
-import * as z from "zod";
-
 import { cloneChecks } from "./clone.ts";
 import { iterationChecks } from "./iteration.ts";
 import { attempt } from "./random.ts";
@@ -129,14 +126,6 @@ class NamedEncoder extends TextEncoder {
 class NamedDecoder extends TextDecoder {
   readFirst(bytes: Uint8Array) {
     return this.decode(bytes).charAt(0);
-  }
-}
-
-function readError(run: () => unknown) {
-  try {
-    return run();
-  } catch (error) {
-    return (error as Error).message;
   }
 }
 
@@ -296,6 +285,8 @@ export const checks: Readonly<Record<string, () => unknown>> = {
   },
   "methods newer than ES2016": () => [
     Object.fromEntries([["a", 1]]),
+    JSON.stringify(Object.fromEntries([[new String("__proto__") as unknown as string, 1]])),
+    Object.values(Object.getOwnPropertyDescriptors(Object.fromEntries([[Object(Symbol("a")) as symbol, 1]]))).length,
     Object.entries({ b: 2 }),
     [1, [2, [3]]].flat(),
     [1, 2].flatMap((value) => [value, value]),
@@ -488,35 +479,12 @@ export const checks: Readonly<Record<string, () => unknown>> = {
       "none" in copy,
     ];
   },
-  "a lazy value is made once, and it is the value itself": () => {
-    let made = 0;
-
-    const getPoint = createLazy(() => {
-      made += 1;
-
-      return new Point(made);
-    });
-
-    const before = made;
-    const point = getPoint();
+  "an object keeps its public and its private fields": () => {
+    const point = new Point(1);
 
     point.move();
 
-    return [before, point instanceof Point, Object.keys(point).includes("x"), point.read(), getPoint() === point, made];
-  },
-  "a lazy value that fails is made again, and one that reads itself throws": () => {
-    let tries = 0;
-
-    const getWord = createLazy(() => {
-      tries += 1;
-      if (tries === 1) throw new Error("first");
-
-      return "word";
-    });
-
-    const getLoop: () => number = createLazy(() => getLoop() + 1);
-
-    return [readError(getWord), getWord(), tries, readError(getLoop)];
+    return [Object.keys(point).includes("x"), point.read()];
   },
   "structuredClone reads a getter once, and it does not change its input": () => {
     let reads = 0;
@@ -951,28 +919,6 @@ export const checks: Readonly<Record<string, () => unknown>> = {
     }
 
     return [read("abc"), readBoth(true), keep(), made, box, last];
-  },
-  "a lazy Zod schema works alone and in other schemas": () => {
-    let made = 0;
-
-    const getNameSchema = createLazy(() => {
-      made += 1;
-
-      return z.object({ name: z.string().min(1) });
-    });
-
-    const getListSchema = createLazy(() => z.array(getNameSchema().extend({ age: z.number().optional() })));
-    const groupSchema = z.object({ first: z.lazy(getNameSchema), rest: z.array(z.lazy(getNameSchema)).default([]) });
-    const before = made;
-
-    return [
-      before,
-      getListSchema().parse([{ name: "Ada", age: 36 }, { name: "Bo" }]),
-      getNameSchema().safeParse({ name: "" }).error?.issues,
-      groupSchema.parse({ first: { name: "Cy" } }),
-      getNameSchema() instanceof z.ZodObject,
-      made,
-    ];
   },
   ...zodChecks,
 };

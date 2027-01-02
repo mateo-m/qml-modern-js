@@ -11,6 +11,7 @@ const page = readText(".wiki/Getting-started.md");
 const EXAMPLE_FILES = [
   "core.ts",
   "build.ts",
+  "vite.config.ts",
   "app/main.qml",
   "app/Core.qml",
   "app/CoreInWorker.qml",

@@ -1,7 +1,9 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { buildForQml } from "../src/index.ts";
+import { build } from "esbuild";
+
+import { qmlModernJs } from "../src/esbuild.ts";
 import { rows } from "./rows.ts";
 
 type Times = Readonly<Record<string, number | string>>;
@@ -38,7 +40,8 @@ for (const [index, [, code]] of chosen.entries()) {
 const sizes: number[] = [];
 
 for (const outfile of files) {
-  sizes.push(Buffer.byteLength(await buildForQml({ entry: outfile.replace(/mjs$/, "ts"), outfile })));
+  await build({ entryPoints: [outfile.replace(/mjs$/, "ts")], outfile, plugins: [qmlModernJs()] });
+  sizes.push(statSync(outfile).size);
 }
 
 const answers: ReadonlyMap<string, Answer>[] = [];

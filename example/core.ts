@@ -1,10 +1,4 @@
-import {
-  fireHostTimer,
-  installHostLanguage,
-  installHostTimers,
-  sendRequest,
-} from "qml-modern-js/runtime";
-import type { SendXhr } from "qml-modern-js/runtime";
+import { fireHostTimer, installHostLanguage, installHostTimers } from "qml-modern-js/runtime";
 import * as z from "zod";
 
 type HostMessage =
@@ -17,6 +11,8 @@ type CoreMessage =
   | { readonly kind: "books"; readonly lines: readonly string[] }
   | { readonly kind: "failure"; readonly reason: string };
 
+type SendXhr = (xhr: XMLHttpRequest) => void;
+
 type Host = {
   readonly language: string;
   readonly post: (message: CoreMessage) => void;
@@ -27,6 +23,26 @@ const booksSchema = z.object({
   books: z.array(z.object({ title: z.string().min(1), language: z.string().default("en") })),
 });
 
+/** Read a text from a server. `send` must be a call in a QML file, because Qt 5.15 sends nothing for a module on the screen thread. */
+const readText = (url: string, send: SendXhr) =>
+  new Promise<string>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    // `XMLHttpRequest` of QML has no `timeout`.
+    const timer = setTimeout(() => {
+      xhr.onreadystatechange = null;
+      reject(new Error("The server did not answer."));
+    }, 5000);
+
+    xhr.open("GET", url);
+    xhr.onreadystatechange = () => {
+      if (xhr.readyState !== 4) return;
+      clearTimeout(timer);
+      if (xhr.status === 200) resolve(xhr.responseText);
+      else reject(new Error(`The server answered with the status ${xhr.status}.`));
+    };
+    send(xhr);
+  });
+
 class Library {
   readonly #sendXhr: SendXhr;
   readonly #names = new Intl.DisplayNames(["en"], { type: "language" });
@@ -36,16 +52,7 @@ class Library {
   }
 
   async readLines(url: string) {
-    const answer = await sendRequest(this.#sendXhr, {
-      method: "GET",
-      url,
-      headers: [["Accept", "application/json"]],
-      answer: "text",
-      limitMs: 5000,
-    });
-
-    if (answer?.status !== 200) throw new Error("The server did not answer.");
-    const { books } = booksSchema.parse(JSON.parse(answer.responseText));
+    const { books } = booksSchema.parse(JSON.parse(await readText(url, this.#sendXhr)));
 
     return books.map(({ title, language }) => `${title} (${this.#names.of(language)})`);
   }

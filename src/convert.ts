@@ -1,9 +1,9 @@
-import { writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { readFile } from "node:fs/promises";
+import { extname, join } from "node:path";
 
 import { transformAsync } from "@babel/core";
 import { build } from "esbuild";
-import type { BuildOptions, BuildResult, Plugin } from "esbuild";
+import type { BuildResult, Plugin } from "esbuild";
 
 import { createQmlClosurePlugin } from "./closures.ts";
 import { createDisplayNames, createScripts } from "./display-names.ts";
@@ -12,28 +12,32 @@ import { createQmlIterationPlugin } from "./iteration.ts";
 import { createQmlReturnsPlugin } from "./returns.ts";
 import { createQmlSyntaxPlugin } from "./syntax.ts";
 
+/** The bundler must leave the imports of this module in the bundle. */
+export const RUNTIME = "qml-modern-js/runtime";
+
+/** What a `require` of the runtime gets. An ES module has no `require`, and a bundler converts only the one of a module that it reads. */
+export const RUNTIME_BRIDGE = `export * from "${RUNTIME}";`;
+
+/** A warning and not an error, because many packages have such a call in a `try`, for a package that they can work without. */
+export const describeMissing = (name: string) =>
+  `The bundle does not have "${name}". A call of require("${name}") throws an error in the app.`;
+
 const packageFolder = join(import.meta.dirname, "..");
 
 const findRuntimeFile = (name: string) =>
-  join(import.meta.dirname, "runtime", `${name}${import.meta.path.endsWith(".ts") ? ".ts" : ".js"}`);
+  join(import.meta.dirname, "runtime", `${name}${extname(import.meta.filename)}`);
 
-const UNSAFE_CALL = /\bnew Weak(?:Map|Set)\b|\bObject\.definePropert(?:y|ies)\b|\bprocess\.env\b/;
+const UNSAFE_CALL = /\bnew Weak(?:Map|Set)\b|\bObject\.definePropert(?:y|ies)\b/;
 
 const LOOKBEHIND = /.{0,40}\(\?<[=!].{0,40}/;
 
-/** The first esbuild step. A tool that builds again and again can keep an esbuild context here. */
-export type BundleStep = (options: BuildOptions) => Promise<BuildResult>;
-
-export type QmlBuild = {
-  /** The TypeScript or JavaScript file that starts the app. Its exports are the exports of the bundle. */
-  readonly entry: string;
-  /** The `.mjs` file to write. */
-  readonly outfile: string;
-  /** More esbuild plugins for the first step. They run before the plugins of this package. */
-  readonly plugins?: readonly Plugin[] | undefined;
-  readonly alias?: Readonly<Record<string, string>> | undefined;
-  readonly define?: Readonly<Record<string, string>> | undefined;
-  readonly bundle?: BundleStep | undefined;
+// The files of `@exodus/bytes` look on `globalThis` for what the engine has, such as its text classes, and use it when it is there. A text class that the app puts there uses this package, which would then call itself or read a class that is not ready. So these files see an empty object and always use their own code.
+const textPlugin: Plugin = {
+  name: "text-without-the-engine",
+  setup: ({ onLoad }) =>
+    onLoad({ filter: /[/\\]@exodus[/\\]bytes[/\\].*\.js$/ }, async ({ path }) => ({
+      contents: `const globalThis = {};\n${await readFile(path, "utf8")}`,
+    })),
 };
 
 function readCode(result: BuildResult) {
@@ -44,20 +48,34 @@ function readCode(result: BuildResult) {
   return output.text;
 }
 
-/** Bundle an app for Qt 5.15, write the bundle to `outfile`, and return its code. */
-export async function buildForQml({
-  entry,
-  outfile,
-  plugins = [],
-  alias = {},
-  define = {},
-  bundle = build,
-}: QmlBuild) {
-  const bundled = await bundle({
-    entryPoints: [resolve(entry)],
+/** The notices are in the order of the code. One can contain the text of another one. */
+const dropNotices = (code: string, notices: string[]) => {
+  const parts: string[] = [];
+  let start = 0;
+
+  for (const text of notices) {
+    const [comment] = [`/*${text}*/`, `//${text}\n`]
+      .map((written) => ({ at: code.indexOf(written, start), size: written.length }))
+      .filter(({ at }) => at !== -1)
+      .toSorted((one, other) => one.at - other.at);
+
+    if (comment === undefined) continue;
+
+    parts.push(code.slice(start, comment.at));
+    start = comment.at + comment.size;
+  }
+
+  return [...parts, code.slice(start)].join("\n");
+};
+
+/** Convert a bundle, which is one ES module with the full app, to code that the engine of QML can run. */
+export async function convertForQml(bundle: string) {
+  const complete = await build({
+    // With no folder here, an import that the bundler left in the code is an error, and not a file of this package.
+    // Qt 5.15 cannot read the `#!` line of a script.
+    stdin: { contents: bundle.replace(/^#!.*/, ""), loader: "js" },
     inject: ["builtins", "globals"].map(findRuntimeFile),
     write: false,
-    outfile,
     bundle: true,
     format: "esm",
     platform: "neutral",
@@ -84,9 +102,11 @@ export async function buildForQml({
       "class-static-field": true,
       "object-rest-spread": true,
     },
-    legalComments: "none",
+    // The bundler already put these where its own option says.
+    legalComments: "inline",
     // The app and the injected files must share one copy of the runtime, or the timers of the app never reach `setTimeout`.
-    alias: { ...alias, "qml-modern-js/runtime": findRuntimeFile("index") },
+    alias: { [RUNTIME]: findRuntimeFile("index") },
+    plugins: [textPlugin],
     define: {
       // esbuild stops with an internal error when `define` has an object and `inject` has files. So the value is JSON text.
       HOST_DISPLAY_NAMES: JSON.stringify(JSON.stringify(createDisplayNames())),
@@ -96,15 +116,13 @@ export async function buildForQml({
       TextDecoder: "hostText.TextDecoder",
       TextEncoder: "hostText.TextEncoder",
       "process.env.NODE_ENV": '"production"',
-      ...define,
     },
-    plugins: [...plugins],
-    // esbuild reads a module with a BigInt literal before it drops the module. The second step fails if a literal is still there.
+    // Packages such as Zod have a BigInt literal in code that most apps never run. It throws an error only when the app runs it.
     logOverride: { bigint: "silent" },
     logLevel: "warning",
   });
 
-  const converted = await transformAsync(readCode(bundled), {
+  const converted = await transformAsync(readCode(complete), {
     // Babel finds its plugins from this folder, so an app does not have to install them.
     cwd: packageFolder,
     babelrc: false,
@@ -147,7 +165,6 @@ export async function buildForQml({
       "Reflect.ownKeys": "hostListOwnKeys",
     },
     write: false,
-    outfile,
     bundle: true,
     format: "esm",
     platform: "neutral",
@@ -156,10 +173,11 @@ export async function buildForQml({
     loader: { ".js": "ts" },
     tsconfigRaw: { compilerOptions: { useDefineForClassFields: false } },
     minify: true,
-    legalComments: "none",
-    logOverride: { bigint: "error" },
+    legalComments: "inline",
     logLevel: "warning",
   });
+
+  const notices: string[] = [];
 
   const ordered = await transformAsync(readCode(app), {
     cwd: packageFolder,
@@ -169,25 +187,26 @@ export async function buildForQml({
     sourceType: "module",
     // esbuild can write a `return` with an assignment itself, so this comes after it.
     plugins: [createQmlDeclarationsPlugin(), createQmlReturnsPlugin()],
+    shouldPrintComment: (text) => notices.push(text) > 0,
   });
 
   const code = ordered?.code;
 
   if (code === undefined || code === null) throw new Error("Babel gave no bundle.");
 
-  const unsafeCall = UNSAFE_CALL.exec(code);
+  // The license of a package can have a name that is not safe in code.
+  const ownCode = dropNotices(`${code}\n`, notices);
+  const unsafeCall = UNSAFE_CALL.exec(ownCode);
 
   if (unsafeCall !== null) {
     throw new Error(`The bundle has ${unsafeCall[0]}, which can stop the app in Qt 5.15.`);
   }
 
-  const lookbehind = LOOKBEHIND.exec(code);
+  const lookbehind = LOOKBEHIND.exec(ownCode);
 
   if (lookbehind !== null) {
     throw new Error(`Qt 5.15 cannot read the lookbehind in this RegExp: ${lookbehind[0]}`);
   }
-
-  writeFileSync(outfile, code);
 
   return code;
 }
