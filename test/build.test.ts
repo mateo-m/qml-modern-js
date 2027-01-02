@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { build, context } from "esbuild";
+import { build, context, transform } from "esbuild";
 import type { BuildOptions, Plugin } from "esbuild";
 import { build as buildWithVite } from "vite";
 import type { Rolldown } from "vite";
@@ -476,7 +476,7 @@ test(
   BUILD_LIMIT_MS,
 );
 
-test.each(["?raw", "#part", "?v=1#part"])(
+test.each(["?raw", "#part", "?v=1#part", "?url=../../assets/ui.svg"])(
   "esbuild writes nothing over an input that an import names with %s",
   async (suffix) => {
     const source = join(folder, "suffix.mjs");
@@ -491,25 +491,53 @@ test.each(["?raw", "#part", "?v=1#part"])(
   BUILD_LIMIT_MS,
 );
 
-test(
-  "esbuild converts code that another plugin changed after the build",
-  async () => {
-    const shorten: Plugin = {
-      name: "shorten",
-      setup: ({ esbuild, onEnd }) =>
-        onEnd(async ({ outputFiles = [] }) => {
-          for (const file of outputFiles) {
-            const { code } = await esbuild.transform(file.text, { minify: true });
+const changeOutputs = (change: (code: string) => Promise<string>): Plugin => ({
+  name: "change",
+  setup: ({ onEnd }) =>
+    onEnd(async ({ metafile, outputFiles = [] }) => {
+      const details = Object.values(metafile?.outputs ?? {});
 
-            Object.defineProperty(file, "text", { value: code });
-          }
-        }),
-    };
+      for (const [index, file] of outputFiles.entries()) {
+        file.contents = new TextEncoder().encode(await change(file.text));
+        Object.assign(details[index] ?? {}, { bytes: file.contents.length });
+      }
+    }),
+});
 
-    await Bun.write(entry, "export const greet = (name: string) => `Hello ${name}!`;");
+test.each(["export const greet = (name) => `Hello ${name}!`;", "globalThis.greet = (name) => `Hello ${name}!`;"])(
+  "esbuild converts code that another plugin made shorter: %s",
+  async (code) => {
+    const shorten = changeOutputs(async (text) => (await transform(text, { minify: true })).code);
+
+    await Bun.write(entry, code);
     await build({ entryPoints: [entry], outfile, plugins: [shorten, qmlModernJs()] });
 
     expect(readText(outfile)).toContain(".concat(");
+  },
+  BUILD_LIMIT_MS,
+);
+
+test(
+  "esbuild converts a script that is as long as its source, and keeps a copy that another plugin made longer",
+  async () => {
+    const script = join(folder, "same-length.js");
+    const worker = join(folder, "same-length.worker.js");
+    const code = "globalThis.greet = (e) => `Hello ${e}!`;\n";
+
+    for (const path of [script, worker]) await Bun.write(path, code);
+
+    const options: BuildOptions = {
+      entryPoints: [script, worker],
+      outdir: join(folder, "same-length"),
+      loader: { ".worker.js": "copy" },
+      write: false,
+    };
+    const first = await build({ ...options, plugins: [qmlModernJs()] });
+    const second = await build({ ...options, plugins: [changeOutputs(async (text) => `// Mine\n${text}`), qmlModernJs()] });
+
+    for (const { outputFiles = [] } of [first, second]) expect(outputFiles[0]?.text).toContain(".concat(");
+    expect(first.outputFiles?.[1]?.text).toBe(code);
+    expect(second.outputFiles?.[1]?.text).toBe(`// Mine\n${code}`);
   },
   BUILD_LIMIT_MS,
 );
@@ -859,6 +887,14 @@ test(
     } finally {
       await bundler.dispose();
     }
+  },
+  BUILD_LIMIT_MS,
+);
+
+test.each(["/*! This library uses Object.defineProperty */", "/*! @license (?<=a) */", "//! new WeakMap"])(
+  "the comment %s is not code",
+  async (comment) => {
+    expect(await convertForQml(`${comment}\nexport const one = 1;`)).toContain(comment.slice(3).replace("*/", "").trim());
   },
   BUILD_LIMIT_MS,
 );

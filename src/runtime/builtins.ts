@@ -20,9 +20,9 @@ addMethods(Object, {
     const record: Record<PropertyKey, unknown> = {};
 
     for (const [key, value] of entries) {
-      // An assignment to this name changes the prototype.
-      if (String(key) === "__proto__") Object.defineProperty(record, key, { value, writable: true, enumerable: true, configurable: true });
-      else record[key] = value;
+      // An assignment to `__proto__` changes the prototype, and an object can also become this name.
+      if (typeof key === "string" && key !== "__proto__") record[key] = value;
+      else Object.defineProperty(record, key, { value, writable: true, enumerable: true, configurable: true });
     }
 
     return record;

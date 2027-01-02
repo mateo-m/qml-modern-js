@@ -286,6 +286,7 @@ export const checks: Readonly<Record<string, () => unknown>> = {
   "methods newer than ES2016": () => [
     Object.fromEntries([["a", 1]]),
     JSON.stringify(Object.fromEntries([[new String("__proto__") as unknown as string, 1]])),
+    Object.values(Object.getOwnPropertyDescriptors(Object.fromEntries([[Object(Symbol("a")) as symbol, 1]]))).length,
     Object.entries({ b: 2 }),
     [1, [2, [3]]].flat(),
     [1, 2].flatMap((value) => [value, value]),

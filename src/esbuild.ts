@@ -18,13 +18,27 @@ const getIdentity = async (path: string) => {
   return details && `${details.dev}:${details.ino}`;
 };
 
-/** An import can have more after the path, as in `./core.mjs?raw`. But `?` and `#` can also be in the name of a file. */
-const getInputIdentity = async (path: string): Promise<string | undefined> =>
-  (await getIdentity(path)) ?? (/[?#]/.test(path) ? getInputIdentity(path.replace(/[?#][^?#]*$/, "")) : undefined);
+/** An import can have more after the path, as in `./core.mjs?raw`. But `?` and `#` can also be in the name of a file, so each can be the end. */
+const listPaths = (name: string) => {
+  const ends = [...name.matchAll(/[?#]/g)].map(({ index }) => index);
 
-/** esbuild also lists CSS, and files that it only copies. All of a copied file comes from its input, and code also has the banner. */
-const isCode = ({ bytes, entryPoint, exports, inputs }: Metafile["outputs"][string]) =>
-  entryPoint !== undefined && exports !== undefined && bytes > Object.values(inputs).reduce((sum, { bytesInOutput }) => sum + bytesInOutput, 0);
+  return [name, ...ends.map((end) => name.slice(0, end))];
+};
+
+// As a banner, esbuild puts it only in the code that it makes. It is the same in each build, because the hash in the name of a file depends on it.
+const MARK = "/* qml-modern-js converts this file */";
+
+/** esbuild also lists CSS, and files that it only copies. Another plugin can already have changed the text and `bytes` of the output. */
+const isCode = ({ bytes, entryPoint, exports, inputs }: Metafile["outputs"][string], sources: Metafile["inputs"], text: string) => {
+  if (entryPoint === undefined || exports === undefined) return false;
+  if (exports.length > 0) return true;
+
+  const [first, ...others] = Object.entries(inputs);
+  const isWhole = first !== undefined && others.length === 0 && first[1].bytesInOutput === sources[first[0]]?.bytes;
+
+  // Code can also be as long as its source. Then only the banner tells it from a copy.
+  return !isWhole || (bytes > first[1].bytesInOutput && text.includes(MARK));
+};
 
 /** The plugin for esbuild. Put it after your other plugins. */
 export function qmlModernJs(): Plugin {
@@ -52,7 +66,7 @@ export function qmlModernJs(): Plugin {
         "process.env.NODE_ENV": '"production"',
         ...options.define,
       };
-      options.banner = { ...options.banner, js: `${options.banner?.["js"] ?? ""}\n` };
+      options.banner = { ...options.banner, js: `${options.banner?.["js"] ?? ""}\n${MARK}` };
       options.bundle = true;
       options.format = "esm";
       options.splitting = false;
@@ -79,7 +93,7 @@ export function qmlModernJs(): Plugin {
         if (files.some(({ path }) => path === STDOUT)) throw new Error("Give esbuild an `outfile` or an `outdir`.");
 
         // esbuild makes this check only when it writes the files itself.
-        const sources = allowOverwrite ? [] : await Promise.all(inputs.map((name) => getInputIdentity(resolve(absWorkingDir, name))));
+        const sources = allowOverwrite ? [] : await Promise.all(inputs.flatMap(listPaths).map((name) => getIdentity(resolve(absWorkingDir, name))));
 
         for (const { path } of files) {
           const identity = await getIdentity(path);
@@ -115,7 +129,7 @@ export function qmlModernJs(): Plugin {
 
           files.push(file);
 
-          if (!isCode(found[1])) continue;
+          if (!isCode(found[1], details.inputs, file.text)) continue;
 
           await convertFile(file, found[1]);
 

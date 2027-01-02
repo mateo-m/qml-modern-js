@@ -146,6 +146,8 @@ export async function convertForQml(bundle: string) {
     logLevel: "warning",
   });
 
+  const notices: string[] = [];
+
   const ordered = await transformAsync(readCode(app), {
     cwd: packageFolder,
     babelrc: false,
@@ -154,19 +156,22 @@ export async function convertForQml(bundle: string) {
     sourceType: "module",
     // esbuild can write a `return` with an assignment itself, so this comes after it.
     plugins: [createQmlDeclarationsPlugin(), createQmlReturnsPlugin()],
+    shouldPrintComment: (text) => notices.push(text) > 0,
   });
 
   const code = ordered?.code;
 
   if (code === undefined || code === null) throw new Error("Babel gave no bundle.");
 
-  const unsafeCall = UNSAFE_CALL.exec(code);
+  // The license of a package can have a name that is not safe in code.
+  const ownCode = notices.reduce((rest, text) => rest.replaceAll(text, ""), code);
+  const unsafeCall = UNSAFE_CALL.exec(ownCode);
 
   if (unsafeCall !== null) {
     throw new Error(`The bundle has ${unsafeCall[0]}, which can stop the app in Qt 5.15.`);
   }
 
-  const lookbehind = LOOKBEHIND.exec(code);
+  const lookbehind = LOOKBEHIND.exec(ownCode);
 
   if (lookbehind !== null) {
     throw new Error(`Qt 5.15 cannot read the lookbehind in this RegExp: ${lookbehind[0]}`);
